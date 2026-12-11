@@ -1,13 +1,38 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
 import { useAuth } from "./lib/auth";
 import type { Video } from "./lib/youtube";
 import Window, { type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
 import LoginScreen from "./components/LoginScreen";
-import YouTubeWindow from "./components/YouTubeWindow";
-import WorkoutWindow from "./components/WorkoutWindow";
-import PaintWindow from "./components/PaintWindow";
+
+// 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
+const loaders = {
+  youtube: () => import("./components/YouTubeWindow"),
+  workout: () => import("./components/WorkoutWindow"),
+  paint: () => import("./components/PaintWindow"),
+};
+const YouTubeWindow = lazy(loaders.youtube);
+const WorkoutWindow = lazy(loaders.workout);
+const PaintWindow = lazy(loaders.paint);
+
+// 마우스를 독 버튼에 올리면 미리 받아 둬요.
+const prefetch = (id: keyof typeof loaders) => void loaders[id]().catch(() => {});
+
+function AppLoading({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="app-loading" role="status">
+          <span className="app-loading__bar" />
+          불러오는 중…
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 type WinId = "youtube" | "workout" | "paint";
 type WinState = { open: boolean; rect: Rect };
@@ -113,7 +138,7 @@ export default function App() {
           onChange={(r) => moveWin("youtube", r)}
           minW={360}
         >
-          <YouTubeWindow current={video} onSelect={setVideo} />
+          <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
         </Window>
       )}
 
@@ -128,7 +153,7 @@ export default function App() {
           onChange={(r) => moveWin("workout", r)}
           minW={260}
         >
-          <WorkoutWindow currentVideo={video} />
+          <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
         </Window>
       )}
 
@@ -144,15 +169,15 @@ export default function App() {
           minW={380}
           minH={300}
         >
-          <PaintWindow />
+          <AppLoading><PaintWindow /></AppLoading>
         </Window>
       )}
 
       <Dock
         items={[
-          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube") },
-          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout") },
-          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint") },
+          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube"), onPrefetch: () => prefetch("youtube") },
+          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
+          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
         ]}
       />
     </div>
