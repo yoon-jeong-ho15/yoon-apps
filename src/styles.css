@@ -247,3 +247,33 @@ body.is-dragging iframe { pointer-events: none; }
   .menubar__user, .menubar__date { display: none; }
   .menubar { gap: 8px; }
 }
+
+.wo__date-spacer { width: 44px; }
+.wo__past {
+  margin: -4px 0 0; padding: 6px 10px; font-size: 12px; border-radius: 6px;
+  border: 1.5px dashed var(--ink); background: #fff7e6;
+}
+
+/* 달력 */
+.cal { display: flex; flex-direction: column; gap: 10px; }
+.cal__head { display: flex; align-items: center; justify-content: space-between; }
+.cal__title { font-size: 15px; font-weight: 800; }
+.cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal__wd { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); padding-bottom: 2px; }
+.cal__wd.is-sun { color: var(--accent); }
+.cal__day {
+  position: relative; aspect-ratio: 1; min-width: 0; padding: 3px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
+}
+.cal__day:hover:not(:disabled) { border-color: var(--ink); }
+.cal__day:disabled { opacity: 0.35; cursor: default; background: transparent; }
+.cal__day.is-today { border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.cal__day.is-selected { background: var(--mint); border-color: var(--ink); }
+.cal__num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cal__mark {
+  min-width: 18px; padding: 0 4px; font-size: 10px; font-weight: 800; line-height: 16px; text-align: center;
+  border: 1px solid var(--ink); border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+}
+.cal__summary { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+.cal__summary strong { color: var(--ink); }

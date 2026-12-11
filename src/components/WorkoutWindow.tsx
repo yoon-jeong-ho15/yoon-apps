@@ -10,11 +10,7 @@ import {
   type Workout,
 } from "../lib/workouts";
 import type { Video } from "../lib/youtube";
-
-function shiftDate(key: string, days: number) {
-  const [y, m, d] = key.split("-").map(Number);
-  return todayKey(new Date(y, m - 1, d + days));
-}
+import CalendarView from "./CalendarView";
 
 function formatDate(key: string) {
   const [y, m, d] = key.split("-").map(Number);
@@ -30,6 +26,7 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
   const uid = user!.uid;
   const today = todayKey();
   const [date, setDate] = useState(today);
+  const [view, setView] = useState<"day" | "calendar">("day");
   const [items, setItems] = useState<Workout[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -47,9 +44,16 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
   }, [uid, date]);
 
   const active = useMemo(
-    () => (isToday ? (items.find((w) => w.id === activeId) ?? items.at(-1) ?? null) : null),
-    [items, activeId, isToday],
+    () => items.find((w) => w.id === activeId) ?? items.at(-1) ?? null,
+    [items, activeId],
   );
+
+  const pickDate = (d: string) => {
+    setDate(d);
+    setActiveId(null);
+    setPendingDelete(null);
+    setView("day");
+  };
 
   const totalReps = items.reduce((sum, w) => sum + w.reps * w.sets, 0);
   const totalSets = items.reduce((sum, w) => sum + w.sets, 0);
@@ -65,7 +69,8 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
     const r = Number(reps);
     if (!exercise || !Number.isInteger(r) || r <= 0) return;
     try {
-      const id = await createWorkout(uid, exercise, r, currentVideo);
+      // 보던 영상은 오늘 기록에만 붙여요.
+      const id = await createWorkout(uid, date, exercise, r, isToday ? currentVideo : null);
       setActiveId(id);
       setName("");
     } catch (err) {
@@ -75,7 +80,7 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
 
   const plus = (w: Workout) => {
     changeSets(uid, w.id, 1).catch(fail);
-    if (!w.videoId && currentVideo) attachVideo(uid, w.id, currentVideo).catch(fail);
+    if (isToday && !w.videoId && currentVideo) attachVideo(uid, w.id, currentVideo).catch(fail);
   };
 
   const minus = (w: Workout) => {
@@ -91,50 +96,57 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
     removeWorkout(uid, w.id).catch(fail);
   };
 
+  if (view === "calendar") {
+    return (
+      <div className="wo">
+        <CalendarView uid={uid} selected={date} onPick={pickDate} />
+      </div>
+    );
+  }
+
   return (
     <div className="wo">
       <div className="wo__date">
-        <button className="btn btn--icon" onClick={() => setDate(shiftDate(date, -1))} aria-label="이전 날">
-          ◀
+        <button className="btn btn--icon" onClick={() => setView("calendar")} aria-label="달력 보기">
+          ◀ 달력
         </button>
         <span>{isToday ? `오늘 · ${formatDate(date)}` : formatDate(date)}</span>
-        <button
-          className="btn btn--icon"
-          onClick={() => setDate(shiftDate(date, 1))}
-          disabled={isToday}
-          aria-label="다음 날"
-        >
-          ▶
-        </button>
+        {isToday ? (
+          <span className="wo__date-spacer" />
+        ) : (
+          <button className="btn btn--icon" onClick={() => pickDate(today)}>
+            오늘
+          </button>
+        )}
       </div>
 
-      {isToday && (
-        <form className="wo__form" onSubmit={onAdd}>
-          <input
-            className="input"
-            placeholder="운동 이름 (예: 스쿼트)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={40}
-          />
-          <div className="wo__form-row">
-            <label className="wo__reps">
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={999}
-                value={reps}
-                onChange={(e) => setReps(e.target.value)}
-              />
-              <span>회 / 세트</span>
-            </label>
-            <button className="btn" type="submit" disabled={!name.trim()}>
-              추가
-            </button>
-          </div>
-        </form>
-      )}
+      {!isToday && <p className="wo__past">지난 날짜에 기록하고 있어요.</p>}
+
+      <form className="wo__form" onSubmit={onAdd}>
+        <input
+          className="input"
+          placeholder="운동 이름 (예: 스쿼트)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={40}
+        />
+        <div className="wo__form-row">
+          <label className="wo__reps">
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={999}
+              value={reps}
+              onChange={(e) => setReps(e.target.value)}
+            />
+            <span>회 / 세트</span>
+          </label>
+          <button className="btn" type="submit" disabled={!name.trim()}>
+            추가
+          </button>
+        </div>
+      </form>
 
       {active && (
         <section className="counter" aria-label={`${active.exercise} 카운터`}>
@@ -179,14 +191,14 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
       {error && <p className="error">{error}</p>}
 
       <div className="wo__list-head">
-        <span>{isToday ? "오늘 기록" : "기록"}</span>
+        <span>{isToday ? "오늘 기록" : "이 날 기록"}</span>
         <span>
           {totalSets}세트 · {totalReps}회
         </span>
       </div>
       {items.length === 0 ? (
         <p className="empty">
-          {isToday ? "운동 이름과 횟수를 넣고 추가해 보세요." : "이 날은 기록이 없어요."}
+          {isToday ? "운동 이름과 횟수를 넣고 추가해 보세요." : "이 날은 기록이 없어요. 위에서 추가할 수 있어요."}
         </p>
       ) : (
         <ul className="wo__list">
@@ -194,8 +206,7 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
             <li key={w.id} className={active?.id === w.id ? "is-active" : ""}>
               <button
                 className="wo__item"
-                onClick={() => isToday && setActiveId(w.id)}
-                disabled={!isToday}
+                onClick={() => setActiveId(w.id)}
               >
                 <span className="wo__item-name">{w.exercise}</span>
                 <span className="wo__item-count">
