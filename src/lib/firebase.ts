@@ -16,11 +16,9 @@ export const firebaseApp = initializeApp({
 export const auth = getAuth(firebaseApp);
 export const db = getFirestore(firebaseApp);
 
-export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
-
+// 기본 범위(이름, 이메일)만 요청해요. 민감한 범위가 없어서 구글 심사가 필요 없어요.
 export function createGoogleProvider() {
   const provider = new GoogleAuthProvider();
-  provider.addScope(YOUTUBE_SCOPE);
   provider.setCustomParameters({ prompt: "select_account" });
   return provider;
 }
