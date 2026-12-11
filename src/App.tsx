@@ -60,7 +60,7 @@ function defaultRects(): Record<WinId, Rect> {
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
       pixel: { x: GAP, y: top, w, h: height },
-      music: { x: GAP, y: top, w, h: 250 },
+      music: { x: GAP, y: top, w, h: 130 },
     };
   }
   const usable = vw - GAP * 3;
@@ -79,7 +79,7 @@ function defaultRects(): Record<WinId, Rect> {
       return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
     })(),
     // 음악 플레이어는 오른쪽 아래에 작게 띄워요.
-    music: { x: vw - 320 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 250), w: 320, h: 250 },
+    music: { x: vw - 320 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 130), w: 320, h: 130 },
   };
 }
 
@@ -210,15 +210,15 @@ export default function App() {
       {/* 창을 닫으면 음악도 멈춰요 */}
       {wins.music.open && (
         <Window
-          title="음악"
+          title="빗소리"
           rect={wins.music.rect}
           z={z("music")}
           active={top === "music"}
           onFocus={() => focus("music")}
           onClose={() => closeWin("music")}
           onChange={(r) => moveWin("music", r)}
-          minW={260}
-          minH={230}
+          minW={240}
+          minH={120}
         >
           <AppLoading>
             <MusicWindow />
@@ -232,7 +232,7 @@ export default function App() {
           { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
           { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
           { id: "pixel", label: "픽셀아트", icon: "👾", open: wins.pixel.open, onClick: () => openWin("pixel"), onPrefetch: () => prefetch("pixel") },
-          { id: "music", label: "음악", icon: "🎧", open: wins.music.open, onClick: () => openWin("music"), onPrefetch: () => prefetch("music") },
+          { id: "music", label: "빗소리", icon: "🌧️", open: wins.music.open, onClick: () => openWin("music"), onPrefetch: () => prefetch("music") },
         ]}
       />
     </div>

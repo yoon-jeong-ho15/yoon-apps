@@ -349,17 +349,15 @@ body.is-dragging iframe { pointer-events: none; }
 }
 
 /* 음악 플레이어 */
-.music { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px; height: 100%; }
-.music__info { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.music__info strong { font-size: 15px; }
-.music__info span { font-size: 12px; color: var(--muted); }
-.music__progress input, .music__vol input { width: 100%; accent-color: var(--accent); }
-.music__time { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.music__controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.music { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 12px 14px; height: 100%; }
+.music__row { display: flex; align-items: center; gap: 10px; }
 .music__play {
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer; font-size: 18px; font-weight: 800;
-  border: 2px solid var(--ink); background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow);
+  flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
+  font-size: 11px; font-weight: 800; line-height: 1;
+  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink); box-shadow: 2px 2px 0 var(--ink);
 }
-.music__play:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.music__vol { justify-self: end; display: flex; align-items: center; gap: 4px; width: 100%; max-width: 120px; }
-.music__credit { margin: 0; font-size: 10px; color: var(--muted); text-align: center; }
+.music__play:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.music__seek { flex: 1; min-width: 0; accent-color: var(--accent); }
+.music__time { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.music__vol { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.music__vol input { flex: 1; accent-color: var(--accent); }

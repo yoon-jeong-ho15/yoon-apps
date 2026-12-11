@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-type Track = { id: string; title: string; artist: string; src: string; credit: string };
+// 출처: "Calming Rain" by liecio (Pixabay). Pixabay 라이선스는 출처 표기가 필수가 아니라 화면에는 표시하지 않아요.
+type Track = { id: string; title: string; artist: string; src: string };
 
 // 트랙을 늘리려면 public/audio 에 파일을 넣고 여기에 한 줄 추가해요.
 const TRACKS: Track[] = [
@@ -9,7 +10,6 @@ const TRACKS: Track[] = [
     title: "Calming Rain",
     artist: "liecio",
     src: "/audio/calming-rain.mp3",
-    credit: "Music by liecio from Pixabay",
   },
 ];
 
@@ -72,13 +72,12 @@ export default function MusicWindow() {
         onError={() => setError("음악 파일을 불러오지 못했어요.")}
       />
 
-      <div className="music__info">
-        <strong>{track.title}</strong>
-        <span>{track.artist}</span>
-      </div>
-
-      <div className="music__progress">
+      <div className="music__row">
+        <button className="music__play" onClick={() => void toggle()} aria-label={playing ? "일시정지" : "재생"}>
+          {playing ? "❚❚" : "▶"}
+        </button>
         <input
+          className="music__seek"
           type="range"
           min={0}
           max={duration || 0}
@@ -87,33 +86,25 @@ export default function MusicWindow() {
           onChange={(e) => seek(Number(e.target.value))}
           aria-label="재생 위치"
         />
-        <div className="music__time">
-          <span>{fmt(time)}</span>
-          <span>{fmt(duration)}</span>
-        </div>
+        <span className="music__time">
+          {fmt(time)} / {fmt(duration)}
+        </span>
       </div>
 
-      <div className="music__controls">
-        <span aria-hidden />
-        <button className="music__play" onClick={() => void toggle()} aria-label={playing ? "일시정지" : "재생"}>
-          {playing ? "❚❚" : "▶"}
-        </button>
-        <label className="music__vol">
-          <span aria-hidden>🔈</span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
-            aria-label="볼륨"
-          />
-        </label>
-      </div>
+      <label className="music__vol">
+        <span aria-hidden>🔈</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={volume}
+          onChange={(e) => setVolume(Number(e.target.value))}
+          aria-label="볼륨"
+        />
+      </label>
 
       {error && <p className="error">{error}</p>}
-      <p className="music__credit">{track.credit}</p>
     </div>
   );
 }
