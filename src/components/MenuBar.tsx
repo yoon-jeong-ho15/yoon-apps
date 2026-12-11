@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
+import { useSignIn } from "./RequireLogin";
 
 export default function MenuBar() {
-  const { user, logOut } = useAuth();
+  const { user, loading, logOut } = useAuth();
+  const signIn = useSignIn();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -27,6 +29,11 @@ export default function MenuBar() {
               로그아웃
             </button>
           </>
+        )}
+        {!user && !loading && (
+          <button className="menubar__btn" onClick={() => void signIn.run()} disabled={signIn.busy}>
+            {signIn.busy ? "로그인 중…" : "로그인"}
+          </button>
         )}
         <span className="menubar__date">{date}</span>
         <span>{time}</span>

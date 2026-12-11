@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
-import { useAuth } from "./lib/auth";
 import type { Video } from "./lib/youtube";
 import Window, { type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
-import LoginScreen from "./components/LoginScreen";
+import RequireLogin from "./components/RequireLogin";
 
 // 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
 const loaders = {
@@ -84,7 +83,6 @@ function defaultRects(): Record<WinId, Rect> {
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
   const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
     const r = defaultRects();
     return {
@@ -119,23 +117,6 @@ export default function App() {
   };
   const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
 
-  if (loading) {
-    return (
-      <div className="desktop">
-        <MenuBar />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="desktop">
-        <MenuBar />
-        <LoginScreen />
-      </div>
-    );
-  }
-
   const top = order.at(-1);
   const z = (id: WinId) => 10 + order.indexOf(id);
 
@@ -154,7 +135,9 @@ export default function App() {
           onChange={(r) => moveWin("youtube", r)}
           minW={360}
         >
-          <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
+          <RequireLogin why="유튜브 검색은 로그인하면 쓸 수 있어요.">
+            <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
+          </RequireLogin>
         </Window>
       )}
 
@@ -169,7 +152,9 @@ export default function App() {
           onChange={(r) => moveWin("workout", r)}
           minW={260}
         >
-          <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
+          <RequireLogin why="운동기록은 계정에 저장돼서 로그인이 필요해요.">
+            <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
+          </RequireLogin>
         </Window>
       )}
 
