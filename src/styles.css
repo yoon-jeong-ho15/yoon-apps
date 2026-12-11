@@ -38,7 +38,7 @@ body.is-dragging iframe { pointer-events: none; }
   padding: 0 14px; font-size: 13px;
   background: var(--paper); border-bottom: 1.5px solid var(--ink);
 }
-.menubar__left, .menubar__right { display: flex; align-items: center; gap: 14px; }
+.menubar__left, .menubar__right { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
 .menubar__logo { color: var(--accent); }
 .menubar__user { color: var(--muted); max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menubar__btn { background: none; border: 0; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
@@ -242,6 +242,10 @@ body.is-dragging iframe { pointer-events: none; }
 
 @media (max-width: 600px) {
   .menubar__user, .menubar__date { display: none; }
+  .menubar__right { gap: 10px; }
+  .menubar__left strong { display: none; }
+  .rain { padding-right: 10px; }
+  .rain__vol { width: 56px; }
   .menubar { gap: 8px; }
 }
 
@@ -347,13 +351,12 @@ body.is-dragging iframe { pointer-events: none; }
 }
 
 /* 음악 플레이어 */
-.music { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 12px 14px; height: 100%; }
-.music__row { display: flex; align-items: center; gap: 10px; }
-.music__play {
-  flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
-  font-size: 11px; font-weight: 800; line-height: 1;
-  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink); box-shadow: 2px 2px 0 var(--ink);
+.rain { display: flex; align-items: center; gap: 6px; padding-right: 14px; border-right: 1.5px solid var(--ink); height: 18px; }
+.rain__icon { font-size: 14px; line-height: 1; }
+.rain__play {
+  flex: none; width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
+  font-size: 8px; font-weight: 800; line-height: 1;
+  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink);
 }
-.music__play:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.music__vol { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.music__vol input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.rain__play.is-failed { background: var(--paper); color: #b3261e; }
+.rain__vol { width: 72px; accent-color: var(--accent); }

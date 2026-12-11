@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { useSignIn } from "./RequireLogin";
+import RainPlayer from "./RainPlayer";
 
 export default function MenuBar() {
   const { user, loading, logOut } = useAuth();
@@ -22,6 +23,7 @@ export default function MenuBar() {
         <strong>운동 데스크톱</strong>
       </div>
       <div className="menubar__right">
+        <RainPlayer />
         {user && (
           <>
             <span className="menubar__user">{user.displayName ?? user.email}</span>
