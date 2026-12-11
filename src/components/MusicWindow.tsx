@@ -18,8 +18,6 @@ export default function MusicWindow() {
   const [track] = useState(TRACKS[0]);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.7);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,11 +40,6 @@ export default function MusicWindow() {
     }
   };
 
-  const seek = (v: number) => {
-    const a = audioRef.current;
-    if (a && Number.isFinite(a.duration)) a.currentTime = v;
-  };
-
   return (
     <div className={`music ${playing ? "is-playing" : ""}`}>
       <audio
@@ -57,12 +50,6 @@ export default function MusicWindow() {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
-        onTimeUpdate={(e) => {
-          setTime(e.currentTarget.currentTime);
-          if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
-        }}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-        onDurationChange={(e) => setDuration(e.currentTarget.duration)}
         onError={() => setError("음악 파일을 불러오지 못했어요.")}
       />
 
@@ -70,30 +57,19 @@ export default function MusicWindow() {
         <button className="music__play" onClick={() => void toggle()} aria-label={playing ? "일시정지" : "재생"}>
           {playing ? "❚❚" : "▶"}
         </button>
-        <input
-          className="music__seek"
-          type="range"
-          min={0}
-          max={duration || 0}
-          step={0.1}
-          value={time}
-          onChange={(e) => seek(Number(e.target.value))}
-          aria-label="재생 위치"
-        />
+        <label className="music__vol">
+          <span aria-hidden>🔈</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+            aria-label="볼륨"
+          />
+        </label>
       </div>
-
-      <label className="music__vol">
-        <span aria-hidden>🔈</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={volume}
-          onChange={(e) => setVolume(Number(e.target.value))}
-          aria-label="볼륨"
-        />
-      </label>
 
       {error && <p className="error">{error}</p>}
     </div>

@@ -60,7 +60,7 @@ function defaultRects(): Record<WinId, Rect> {
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
       pixel: { x: GAP, y: top, w, h: height },
-      music: { x: GAP, y: top, w, h: 130 },
+      music: { x: GAP, y: top, w, h: 90 },
     };
   }
   const usable = vw - GAP * 3;
@@ -79,7 +79,7 @@ function defaultRects(): Record<WinId, Rect> {
       return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
     })(),
     // 음악 플레이어는 오른쪽 아래에 작게 띄워요.
-    music: { x: vw - 320 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 130), w: 320, h: 130 },
+    music: { x: vw - 220 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 90), w: 220, h: 90 },
   };
 }
 
@@ -217,8 +217,8 @@ export default function App() {
           onFocus={() => focus("music")}
           onClose={() => closeWin("music")}
           onChange={(r) => moveWin("music", r)}
-          minW={240}
-          minH={120}
+          minW={180}
+          minH={80}
         >
           <AppLoading>
             <MusicWindow />
