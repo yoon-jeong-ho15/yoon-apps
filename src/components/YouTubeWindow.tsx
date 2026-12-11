@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../lib/auth";
-import { searchVideos, YouTubeAuthError, type Video } from "../lib/youtube";
+import { searchVideos, type Video } from "../lib/youtube";
 
 type Props = {
   current: Video | null;
@@ -8,27 +8,20 @@ type Props = {
 };
 
 export default function YouTubeWindow({ current, onSelect }: Props) {
-  const { youtubeToken, reconnectYouTube, clearYouTubeToken } = useAuth();
+  const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Video[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [needsAuth, setNeedsAuth] = useState(false);
 
-  const run = async (token: string, q: string) => {
+  const run = async (q: string) => {
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {
-      setResults(await searchVideos(q, token));
-      setNeedsAuth(false);
+      setResults(await searchVideos(q, user));
     } catch (e) {
-      if (e instanceof YouTubeAuthError) {
-        clearYouTubeToken();
-        setNeedsAuth(true);
-        setError(e.message);
-      } else {
-        setError((e as Error).message);
-      }
+      setError((e as Error).message);
     } finally {
       setLoading(false);
     }
@@ -38,21 +31,7 @@ export default function YouTubeWindow({ current, onSelect }: Props) {
     e.preventDefault();
     const q = query.trim();
     if (!q) return;
-    if (!youtubeToken) {
-      setNeedsAuth(true);
-      return;
-    }
-    void run(youtubeToken, q);
-  };
-
-  const reconnect = async () => {
-    try {
-      await reconnectYouTube();
-      setNeedsAuth(false);
-      setError(null);
-    } catch (e) {
-      console.error(e);
-    }
+    void run(q);
   };
 
   return (
@@ -70,15 +49,7 @@ export default function YouTubeWindow({ current, onSelect }: Props) {
         </button>
       </form>
 
-      {(needsAuth || (!youtubeToken && !current)) && (
-        <div className="notice">
-          <span>YouTube 연결이 필요해요. 다시 연결하면 검색할 수 있어요.</span>
-          <button className="btn" onClick={() => void reconnect()}>
-            YouTube 연결
-          </button>
-        </div>
-      )}
-      {error && !needsAuth && <p className="error">{error}</p>}
+      {error && <p className="error">{error}</p>}
 
       <div className={`yt__content ${current ? "has-player" : ""}`}>
         {current && (
