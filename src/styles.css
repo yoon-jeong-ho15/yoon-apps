@@ -277,3 +277,31 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .cal__summary { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .cal__summary strong { color: var(--ink); }
+
+/* 그림판 */
+.paint { display: flex; flex-direction: column; height: 100%; }
+.paint__tools {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
+}
+.paint__group { display: flex; align-items: center; gap: 4px; }
+.paint__group--end { margin-left: auto; }
+.paint__tool {
+  padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+  border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
+}
+.paint__tool.is-on { border-color: var(--ink); background: var(--mint); }
+.paint__swatch {
+  width: 20px; height: 20px; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--ink); border-radius: 4px;
+}
+.paint__swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint__size {
+  width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
+}
+.paint__size span { display: block; border-radius: 50%; background: var(--ink); }
+.paint__size.is-on { border-color: var(--ink); background: var(--mint); }
+.paint__canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+.paint__canvas canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; }
+.paint__canvas canvas.is-eraser { cursor: cell; }
