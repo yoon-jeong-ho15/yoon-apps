@@ -1,10 +1,9 @@
 import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
-import { useAuth } from "./lib/auth";
 import type { Video } from "./lib/youtube";
 import Window, { type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
-import LoginScreen from "./components/LoginScreen";
+import RequireLogin from "./components/RequireLogin";
 
 // 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
 const loaders = {
@@ -60,7 +59,7 @@ function defaultRects(): Record<WinId, Rect> {
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
       pixel: { x: GAP, y: top, w, h: height },
-      music: { x: GAP, y: top, w, h: 130 },
+      music: { x: GAP, y: top, w, h: 90 },
     };
   }
   const usable = vw - GAP * 3;
@@ -79,12 +78,11 @@ function defaultRects(): Record<WinId, Rect> {
       return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
     })(),
     // 음악 플레이어는 오른쪽 아래에 작게 띄워요.
-    music: { x: vw - 320 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 130), w: 320, h: 130 },
+    music: { x: vw - 220 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 90), w: 220, h: 90 },
   };
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
   const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
     const r = defaultRects();
     return {
@@ -119,23 +117,6 @@ export default function App() {
   };
   const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
 
-  if (loading) {
-    return (
-      <div className="desktop">
-        <MenuBar />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="desktop">
-        <MenuBar />
-        <LoginScreen />
-      </div>
-    );
-  }
-
   const top = order.at(-1);
   const z = (id: WinId) => 10 + order.indexOf(id);
 
@@ -154,7 +135,9 @@ export default function App() {
           onChange={(r) => moveWin("youtube", r)}
           minW={360}
         >
-          <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
+          <RequireLogin why="유튜브 검색은 로그인하면 쓸 수 있어요.">
+            <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
+          </RequireLogin>
         </Window>
       )}
 
@@ -169,7 +152,9 @@ export default function App() {
           onChange={(r) => moveWin("workout", r)}
           minW={260}
         >
-          <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
+          <RequireLogin why="운동기록은 계정에 저장돼서 로그인이 필요해요.">
+            <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
+          </RequireLogin>
         </Window>
       )}
 
@@ -217,8 +202,8 @@ export default function App() {
           onFocus={() => focus("music")}
           onClose={() => closeWin("music")}
           onChange={(r) => moveWin("music", r)}
-          minW={240}
-          minH={120}
+          minW={180}
+          minH={80}
         >
           <AppLoading>
             <MusicWindow />
