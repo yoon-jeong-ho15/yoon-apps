@@ -57,6 +57,7 @@ export default function App() {
 
   useEffect(() => {
     if (video) localStorage.setItem(VIDEO_KEY, JSON.stringify(video));
+    else localStorage.removeItem(VIDEO_KEY);
   }, [video]);
 
   const focus = useCallback((id: WinId) => {
@@ -72,7 +73,11 @@ export default function App() {
     focus(id);
   };
 
-  const closeWin = (id: WinId) => setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
+  const closeWin = (id: WinId) => {
+    setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
+    // 유튜브 창을 닫으면 재생 중인 영상도 비워서, 다시 열 때 빈 창으로 시작해요.
+    if (id === "youtube") setVideo(null);
+  };
   const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
 
   if (loading) {
