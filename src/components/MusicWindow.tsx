@@ -13,12 +13,6 @@ const TRACKS: Track[] = [
   },
 ];
 
-const fmt = (s: number) => {
-  if (!Number.isFinite(s)) return "0:00";
-  const m = Math.floor(s / 60);
-  return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-};
-
 export default function MusicWindow() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [track] = useState(TRACKS[0]);
@@ -86,9 +80,6 @@ export default function MusicWindow() {
           onChange={(e) => seek(Number(e.target.value))}
           aria-label="재생 위치"
         />
-        <span className="music__time">
-          {fmt(time)} / {fmt(duration)}
-        </span>
       </div>
 
       <label className="music__vol">

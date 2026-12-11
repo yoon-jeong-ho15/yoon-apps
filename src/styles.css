@@ -358,6 +358,5 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .music__play:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
 .music__seek { flex: 1; min-width: 0; accent-color: var(--accent); }
-.music__time { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .music__vol { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.music__vol input { flex: 1; accent-color: var(--accent); }
+.music__vol input { width: 33%; min-width: 60px; accent-color: var(--accent); }
