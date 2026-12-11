@@ -137,20 +137,43 @@ export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | 
       )}
 
       {active && (
-        <div className="counter">
-          <div className="counter__name">{active.exercise}</div>
-          <div className="counter__sub">세트당 {active.reps}회</div>
-          <button className="counter__plus" onClick={() => plus(active)}>
-            <span className="counter__sets">{active.sets}</span>
-            <span className="counter__hint">세트 · 눌러서 +1</span>
-          </button>
-          <div className="counter__row">
-            <button className="btn" onClick={() => minus(active)} disabled={active.sets === 0}>
-              −1 세트
-            </button>
-            <span className="counter__total">총 {active.reps * active.sets}회</span>
+        <section className="counter" aria-label={`${active.exercise} 카운터`}>
+          <header className="counter__head">
+            <span className="counter__name">{active.exercise}</span>
+            <span className="counter__chip">세트당 {active.reps}회</span>
+          </header>
+
+          <div className="counter__screen">
+            <div className="counter__readout">
+              <span key={active.sets} className="counter__sets">
+                {String(active.sets).padStart(2, "0")}
+              </span>
+              <span className="counter__unit">SETS</span>
+            </div>
+            <div className="counter__stats">
+              <span>총</span>
+              <strong>{active.reps * active.sets}</strong>
+              <span>회</span>
+            </div>
           </div>
-        </div>
+
+          <ol className="counter__pips" aria-hidden>
+            {Array.from({ length: Math.max(5, Math.ceil((active.sets + 1) / 5) * 5) }, (_, i) => (
+              <li key={i} className={i < active.sets ? "is-done" : i === active.sets ? "is-next" : ""} />
+            ))}
+          </ol>
+
+          <button className="counter__plus" onClick={() => plus(active)}>
+            <span className="counter__plus-inner">
+              <span className="counter__plus-label">+1 세트</span>
+              <span className="counter__plus-hint">{active.sets + 1}세트째 끝나면 눌러요</span>
+            </span>
+          </button>
+
+          <button className="counter__minus" onClick={() => minus(active)} disabled={active.sets === 0}>
+            ↶ 한 세트 취소
+          </button>
+        </section>
       )}
 
       {error && <p className="error">{error}</p>}

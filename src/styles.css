@@ -167,23 +167,65 @@ body.is-dragging iframe { pointer-events: none; }
 .wo__reps .input { width: 72px; flex: none; }
 
 .counter {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 12px;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
   border: 1.5px solid var(--ink); border-radius: var(--radius); background: #fff;
 }
-.counter__name { font-size: 17px; font-weight: 800; text-align: center; word-break: keep-all; }
-.counter__sub { font-size: 12px; color: var(--muted); }
-.counter__plus {
-  margin: 8px 0; width: 100%; max-width: 220px; aspect-ratio: 1; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink);
-  box-shadow: var(--shadow); cursor: pointer; transition: transform 60ms;
+.counter__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.counter__name { font-size: 16px; font-weight: 800; word-break: keep-all; min-width: 0; }
+.counter__chip {
+  flex: none; padding: 2px 8px; font-size: 11px; font-weight: 700;
+  border: 1px solid var(--ink); border-radius: 999px; background: var(--paper);
 }
-.counter__plus:hover { filter: brightness(1.05); }
+
+/* 계기판 느낌의 숫자 창 */
+.counter__screen {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
+  padding: 10px 12px 8px; border-radius: 6px;
+  background: #2b2f2a; color: #d7f5c4;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1.5px var(--ink);
+  background-image: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
+}
+.counter__readout { display: flex; align-items: baseline; gap: 6px; }
+.counter__sets {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 700;
+  font-size: clamp(44px, 5.2vw, 68px); line-height: 0.95; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(183, 240, 150, 0.35);
+  animation: counter-bump 220ms ease-out;
+}
+.counter__unit { font-family: ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.12em; opacity: 0.75; }
+.counter__stats { display: flex; align-items: baseline; gap: 3px; font-size: 12px; opacity: 0.9; }
+.counter__stats strong { font-family: ui-monospace, Menlo, monospace; font-size: 18px; font-variant-numeric: tabular-nums; }
+@keyframes counter-bump {
+  0% { transform: translateY(4px); opacity: 0.4; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* 세트 칸 */
+.counter__pips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.counter__pips li { height: 10px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--paper); }
+.counter__pips li.is-done { background: var(--accent); }
+.counter__pips li.is-next { background: repeating-linear-gradient(45deg, var(--paper) 0 3px, var(--line) 3px 6px); }
+
+/* 클래식 맥 기본 버튼처럼 두꺼운 테두리 */
+.counter__plus {
+  padding: 3px; border: 2.5px solid var(--ink); border-radius: 12px; background: var(--paper);
+  cursor: pointer; box-shadow: var(--shadow); transition: transform 60ms, box-shadow 60ms;
+}
+.counter__plus-inner {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 8px;
+  border: 1.5px solid var(--ink); border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+}
+.counter__plus:hover .counter__plus-inner { filter: brightness(1.05); }
 .counter__plus:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.counter__sets { font-size: clamp(40px, 6vw, 72px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.counter__hint { font-size: 12px; margin-top: 6px; opacity: 0.9; }
-.counter__row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.counter__total { font-size: 13px; font-weight: 700; }
+.counter__plus:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+.counter__plus-label { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.counter__plus-hint { font-size: 11px; opacity: 0.9; }
+.counter__minus {
+  align-self: center; padding: 4px 8px; border: 0; background: none; cursor: pointer;
+  font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px;
+}
+.counter__minus:hover:not(:disabled) { color: var(--ink); }
+.counter__minus:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
 
 .wo__list-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700;
   color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
