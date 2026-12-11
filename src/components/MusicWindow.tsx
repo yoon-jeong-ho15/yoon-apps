@@ -72,24 +72,6 @@ export default function MusicWindow() {
         onError={() => setError("음악 파일을 불러오지 못했어요.")}
       />
 
-      <div className="music__screen" aria-hidden>
-        <div className="music__rain">
-          {Array.from({ length: 18 }, (_, i) => (
-            <span key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.23) % 1.4}s` }} />
-          ))}
-        </div>
-        <div className="music__cloud">
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="music__eq">
-          {Array.from({ length: 7 }, (_, i) => (
-            <span key={i} style={{ animationDelay: `${i * 0.12}s` }} />
-          ))}
-        </div>
-      </div>
-
       <div className="music__info">
         <strong>{track.title}</strong>
         <span>{track.artist}</span>

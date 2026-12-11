@@ -349,28 +349,7 @@ body.is-dragging iframe { pointer-events: none; }
 }
 
 /* 음악 플레이어 */
-.music { display: flex; flex-direction: column; gap: 10px; padding: 12px; height: 100%; }
-.music__screen {
-  position: relative; flex: 1; min-height: 110px; overflow: hidden; border-radius: 8px;
-  background: linear-gradient(#3b4a6b, #2a3550); box-shadow: inset 0 0 0 1.5px var(--ink), inset 0 3px 0 rgba(0,0,0,.3);
-}
-.music__cloud { position: absolute; top: 18px; left: 50%; width: 96px; height: 34px; transform: translateX(-50%); }
-.music__cloud span { position: absolute; bottom: 0; border-radius: 999px; background: #e8ecf6; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); }
-.music__cloud span:nth-child(1) { left: 0; width: 96px; height: 22px; }
-.music__cloud span:nth-child(2) { left: 16px; width: 38px; height: 34px; }
-.music__cloud span:nth-child(3) { left: 44px; width: 32px; height: 28px; }
-.music.is-playing .music__cloud { animation: music-cloud 6s ease-in-out infinite alternate; }
-@keyframes music-cloud { from { transform: translateX(-56%); } to { transform: translateX(-44%); } }
-.music__rain span {
-  position: absolute; top: 40px; width: 2px; height: 14px; border-radius: 1px; background: rgba(207, 233, 255, 0.75);
-  animation: music-rain 1.4s linear infinite; animation-play-state: paused; opacity: 0;
-}
-.music.is-playing .music__rain span { animation-play-state: running; opacity: 1; }
-@keyframes music-rain { to { transform: translateY(220px); } }
-.music__eq { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; align-items: flex-end; gap: 4px; height: 28px; }
-.music__eq span { width: 6px; height: 4px; border-radius: 2px; background: #d7f5c4; }
-.music.is-playing .music__eq span { animation: music-eq 0.9s ease-in-out infinite alternate; }
-@keyframes music-eq { from { height: 4px; } to { height: 26px; } }
+.music { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px; height: 100%; }
 .music__info { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .music__info strong { font-size: 15px; }
 .music__info span { font-size: 12px; color: var(--muted); }
