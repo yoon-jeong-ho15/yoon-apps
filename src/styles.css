@@ -38,7 +38,7 @@ body.is-dragging iframe { pointer-events: none; }
   padding: 0 14px; font-size: 13px;
   background: var(--paper); border-bottom: 1.5px solid var(--ink);
 }
-.menubar__left, .menubar__right { display: flex; align-items: center; gap: 14px; }
+.menubar__left, .menubar__right { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
 .menubar__logo { color: var(--accent); }
 .menubar__user { color: var(--muted); max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menubar__btn { background: none; border: 0; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
@@ -52,18 +52,18 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .window:not(.is-active) { box-shadow: 2px 2px 0 rgba(29, 29, 31, 0.35); }
 .window__bar {
-  flex: none; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  flex: none; height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 6px;
   border-bottom: 1.5px solid var(--ink); background: var(--paper); cursor: grab; touch-action: none;
 }
-.window__title { margin: 0; font-size: 13px; font-weight: 700; padding: 0 4px; white-space: nowrap; }
+.window__title { margin: 0; font-size: 12px; font-weight: 700; line-height: 1; padding: 0 4px; white-space: nowrap; }
 .window__stripes {
-  flex: 1; height: 11px;
+  flex: 1; height: 7px;
   background: repeating-linear-gradient(to bottom, var(--ink) 0 1px, transparent 1px 3px);
   opacity: 0.85;
 }
 .window:not(.is-active) .window__stripes { opacity: 0.15; }
 .window__close {
-  flex: none; width: 13px; height: 13px; padding: 0; cursor: pointer;
+  flex: none; width: 11px; height: 11px; padding: 0; cursor: pointer;
   border: 1.5px solid var(--ink); background: var(--paper); border-radius: 2px;
 }
 .window__close:hover { background: var(--accent); }
@@ -242,6 +242,10 @@ body.is-dragging iframe { pointer-events: none; }
 
 @media (max-width: 600px) {
   .menubar__user, .menubar__date { display: none; }
+  .menubar__right { gap: 10px; }
+  .menubar__left strong { display: none; }
+  .rain { padding-right: 10px; }
+  .rain__vol { width: 56px; }
   .menubar { gap: 8px; }
 }
 
@@ -347,13 +351,15 @@ body.is-dragging iframe { pointer-events: none; }
 }
 
 /* 음악 플레이어 */
-.music { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 12px 14px; height: 100%; }
-.music__row { display: flex; align-items: center; gap: 10px; }
-.music__play {
-  flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
-  font-size: 11px; font-weight: 800; line-height: 1;
-  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink); box-shadow: 2px 2px 0 var(--ink);
+.rain { display: flex; align-items: center; gap: 6px; padding-right: 14px; border-right: 1.5px solid var(--ink); height: 18px; }
+.rain__icon { font-size: 14px; line-height: 1; }
+.rain__play {
+  flex: none; width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink);
 }
-.music__play:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.music__vol { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.music__vol input { flex: 1; min-width: 0; accent-color: var(--accent); }
+/* 글자(▶ ❚❚)는 글꼴마다 크기가 달라서 도형으로 그려요. */
+.rain__tri { width: 0; height: 0; margin-left: 1px; border-style: solid; border-width: 3.5px 0 3.5px 5px; border-color: transparent transparent transparent currentColor; }
+.rain__pause { width: 5px; height: 6px; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
+.rain__play.is-failed { background: var(--paper); color: #b3261e; }
+.rain__vol { width: 72px; accent-color: var(--accent); }
