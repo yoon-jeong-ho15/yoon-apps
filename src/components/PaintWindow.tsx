@@ -5,12 +5,25 @@ const SIZES = [3, 8, 18];
 const MAX_UNDO = 30;
 const BG = "#ffffff";
 
-type Tool = "pen" | "eraser";
+type Shape = "rect" | "ellipse" | "rectFill" | "ellipseFill";
+type Tool = "pen" | "eraser" | Shape;
+type Point = { x: number; y: number };
+
+const SHAPES: { id: Shape; label: string; icon: string }[] = [
+  { id: "rect", label: "사각형 (테두리)", icon: "▢" },
+  { id: "ellipse", label: "원 (테두리)", icon: "◯" },
+  { id: "rectFill", label: "사각형 (색칠)", icon: "■" },
+  { id: "ellipseFill", label: "원 (색칠)", icon: "●" },
+];
+
+const isShape = (t: Tool): t is Shape => t !== "pen" && t !== "eraser";
 
 export default function PaintWindow() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const drawing = useRef<{ x: number; y: number } | null>(null);
+  const drawing = useRef<Point | null>(null);
+  // 도형을 그리는 동안: 시작점과 그리기 전 캔버스 (드래그할 때마다 되돌린 뒤 다시 그려서 미리보기)
+  const shapeStart = useRef<{ start: Point; snapshot: ImageData } | null>(null);
   const undoStack = useRef<ImageData[]>([]);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(COLORS[0]);
@@ -70,21 +83,58 @@ export default function PaintWindow() {
     c.stroke();
   };
 
+  const drawShape = (shape: Shape, a: Point, b: Point, square: boolean) => {
+    const c = ctx();
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    let w = b.x - a.x;
+    let h = b.y - a.y;
+    if (square) {
+      const m = Math.max(Math.abs(w), Math.abs(h));
+      w = Math.sign(w || 1) * m;
+      h = Math.sign(h || 1) * m;
+    }
+    const filled = shape === "rectFill" || shape === "ellipseFill";
+    c.fillStyle = color;
+    c.strokeStyle = color;
+    c.lineWidth = size * dpr;
+    c.lineJoin = "round";
+    c.beginPath();
+    if (shape === "rect" || shape === "rectFill") {
+      c.rect(a.x, a.y, w, h);
+    } else {
+      c.ellipse(a.x + w / 2, a.y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+    }
+    if (filled) c.fill();
+    else c.stroke();
+  };
+
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     const c = ctx();
     const canvas = canvasRef.current;
     if (!c || !canvas) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    undoStack.current.push(c.getImageData(0, 0, canvas.width, canvas.height));
+    const snapshot = c.getImageData(0, 0, canvas.width, canvas.height);
+    undoStack.current.push(snapshot);
     if (undoStack.current.length > MAX_UNDO) undoStack.current.shift();
     setCanUndo(true);
     const p = point(e);
+    if (isShape(tool)) {
+      shapeStart.current = { start: p, snapshot };
+      return;
+    }
     drawing.current = p;
     stroke(p, p);
   };
 
   const onMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const sh = shapeStart.current;
+    if (sh && isShape(tool)) {
+      ctx()?.putImageData(sh.snapshot, 0, 0);
+      drawShape(tool, sh.start, point(e), e.shiftKey);
+      return;
+    }
     if (!drawing.current) return;
     const p = point(e);
     stroke(drawing.current, p);
@@ -93,6 +143,7 @@ export default function PaintWindow() {
 
   const onUp = () => {
     drawing.current = null;
+    shapeStart.current = null;
   };
 
   const undo = useCallback(() => {
@@ -134,15 +185,30 @@ export default function PaintWindow() {
           </button>
         </div>
 
+        <div className="paint__group" aria-label="도형">
+          {SHAPES.map((sh) => (
+            <button
+              key={sh.id}
+              className={`paint__tool paint__shape ${tool === sh.id ? "is-on" : ""}`}
+              onClick={() => setTool(sh.id)}
+              aria-pressed={tool === sh.id}
+              aria-label={sh.label}
+              title={`${sh.label} · Shift를 누르고 그리면 정사각형/정원`}
+            >
+              {sh.icon}
+            </button>
+          ))}
+        </div>
+
         <div className="paint__group" aria-label="색">
           {COLORS.map((c) => (
             <button
               key={c}
-              className={`paint__swatch ${color === c && tool === "pen" ? "is-on" : ""}`}
+              className={`paint__swatch ${color === c && tool !== "eraser" ? "is-on" : ""}`}
               style={{ background: c }}
               onClick={() => {
                 setColor(c);
-                setTool("pen");
+                if (tool === "eraser") setTool("pen");
               }}
               aria-label={`색 ${c}`}
             />
@@ -178,6 +244,7 @@ export default function PaintWindow() {
           onPointerUp={onUp}
           onPointerCancel={onUp}
           className={tool === "eraser" ? "is-eraser" : ""}
+          onLostPointerCapture={onUp}
         />
       </div>
     </div>

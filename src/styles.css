@@ -305,3 +305,4 @@ body.is-dragging iframe { pointer-events: none; }
 .paint__canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
 .paint__canvas canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; }
 .paint__canvas canvas.is-eraser { cursor: cell; }
+.paint__shape { width: 30px; padding: 4px 0; font-size: 15px; line-height: 1; text-align: center; }

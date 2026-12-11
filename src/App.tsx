@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "./lib/auth";
 import type { Video } from "./lib/youtube";
 import Window, { type Rect } from "./components/Window";
@@ -44,31 +44,19 @@ function defaultRects(): Record<WinId, Rect> {
   };
 }
 
-const VIDEO_KEY = "current_video";
-
 export default function App() {
   const { user, loading } = useAuth();
   const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
     const r = defaultRects();
     return {
-      youtube: { open: true, rect: r.youtube },
-      workout: { open: true, rect: r.workout },
+      // 처음 접속하면 빈 바탕화면이에요. 독 버튼으로 창을 열어요.
+      youtube: { open: false, rect: r.youtube },
+      workout: { open: false, rect: r.workout },
       paint: { open: false, rect: r.paint },
     };
   });
   const [order, setOrder] = useState<WinId[]>(["paint", "youtube", "workout"]);
-  const [video, setVideo] = useState<Video | null>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(VIDEO_KEY) ?? "null");
-    } catch {
-      return null;
-    }
-  });
-
-  useEffect(() => {
-    if (video) localStorage.setItem(VIDEO_KEY, JSON.stringify(video));
-    else localStorage.removeItem(VIDEO_KEY);
-  }, [video]);
+  const [video, setVideo] = useState<Video | null>(null);
 
   const focus = useCallback((id: WinId) => {
     setOrder((o) => (o.at(-1) === id ? o : [...o.filter((x) => x !== id), id]));
