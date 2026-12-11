@@ -11,10 +11,12 @@ const loaders = {
   youtube: () => import("./components/YouTubeWindow"),
   workout: () => import("./components/WorkoutWindow"),
   paint: () => import("./components/PaintWindow"),
+  pixel: () => import("./components/PixelWindow"),
 };
 const YouTubeWindow = lazy(loaders.youtube);
 const WorkoutWindow = lazy(loaders.workout);
 const PaintWindow = lazy(loaders.paint);
+const PixelWindow = lazy(loaders.pixel);
 
 // 마우스를 독 버튼에 올리면 미리 받아 둬요.
 const prefetch = (id: keyof typeof loaders) => void loaders[id]().catch(() => {});
@@ -34,7 +36,7 @@ function AppLoading({ children }: { children: ReactNode }) {
   );
 }
 
-type WinId = "youtube" | "workout" | "paint";
+type WinId = "youtube" | "workout" | "paint" | "pixel";
 type WinState = { open: boolean; rect: Rect };
 
 const MENU_H = 30;
@@ -55,6 +57,7 @@ function defaultRects(): Record<WinId, Rect> {
       youtube: { x: GAP, y: top, w, h: ytH },
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
+      pixel: { x: GAP, y: top, w, h: height },
     };
   }
   const usable = vw - GAP * 3;
@@ -66,6 +69,12 @@ function defaultRects(): Record<WinId, Rect> {
     youtube: { x: GAP, y: top, w: ytW, h: height },
     workout: { x: GAP * 2 + ytW, y: top, w: usable - ytW, h: height },
     paint: { x: Math.round((vw - pw) / 2), y: top + Math.round((height - ph) / 2), w: pw, h: ph },
+    // 픽셀아트는 정사각형 판이 잘 보이게 세로에 맞춰요.
+    pixel: (() => {
+      const h = Math.min(760, height);
+      const w = Math.min(vw - GAP * 2, Math.max(520, h - 60));
+      return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
+    })(),
   };
 }
 
@@ -78,9 +87,10 @@ export default function App() {
       youtube: { open: false, rect: r.youtube },
       workout: { open: false, rect: r.workout },
       paint: { open: false, rect: r.paint },
+      pixel: { open: false, rect: r.pixel },
     };
   });
-  const [order, setOrder] = useState<WinId[]>(["paint", "youtube", "workout"]);
+  const [order, setOrder] = useState<WinId[]>(["pixel", "paint", "youtube", "workout"]);
   const [video, setVideo] = useState<Video | null>(null);
 
   const focus = useCallback((id: WinId) => {
@@ -173,11 +183,30 @@ export default function App() {
         </Window>
       )}
 
+      {wins.pixel.open && (
+        <Window
+          title="픽셀아트"
+          rect={wins.pixel.rect}
+          z={z("pixel")}
+          active={top === "pixel"}
+          onFocus={() => focus("pixel")}
+          onClose={() => closeWin("pixel")}
+          onChange={(r) => moveWin("pixel", r)}
+          minW={420}
+          minH={420}
+        >
+          <AppLoading>
+            <PixelWindow />
+          </AppLoading>
+        </Window>
+      )}
+
       <Dock
         items={[
           { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube"), onPrefetch: () => prefetch("youtube") },
           { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
           { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
+          { id: "pixel", label: "픽셀아트", icon: "👾", open: wins.pixel.open, onClick: () => openWin("pixel"), onPrefetch: () => prefetch("pixel") },
         ]}
       />
     </div>
