@@ -23,7 +23,6 @@ export default function MusicWindow() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [track] = useState(TRACKS[0]);
   const [playing, setPlaying] = useState(false);
-  const [loop, setLoop] = useState(true);
   const [volume, setVolume] = useState(0.7);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -60,7 +59,7 @@ export default function MusicWindow() {
         ref={audioRef}
         src={track.src}
         preload="metadata"
-        loop={loop}
+        loop
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
@@ -113,14 +112,7 @@ export default function MusicWindow() {
       </div>
 
       <div className="music__controls">
-        <button
-          className={`music__loop ${loop ? "is-on" : ""}`}
-          onClick={() => setLoop((l) => !l)}
-          aria-pressed={loop}
-          title="반복 재생"
-        >
-          ↻ 반복
-        </button>
+        <span aria-hidden />
         <button className="music__play" onClick={() => void toggle()} aria-label={playing ? "일시정지" : "재생"}>
           {playing ? "❚❚" : "▶"}
         </button>
