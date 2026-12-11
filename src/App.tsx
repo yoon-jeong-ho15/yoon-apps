@@ -7,8 +7,9 @@ import MenuBar from "./components/MenuBar";
 import LoginScreen from "./components/LoginScreen";
 import YouTubeWindow from "./components/YouTubeWindow";
 import WorkoutWindow from "./components/WorkoutWindow";
+import PaintWindow from "./components/PaintWindow";
 
-type WinId = "youtube" | "workout";
+type WinId = "youtube" | "workout" | "paint";
 type WinState = { open: boolean; rect: Rect };
 
 const MENU_H = 30;
@@ -28,13 +29,18 @@ function defaultRects(): Record<WinId, Rect> {
     return {
       youtube: { x: GAP, y: top, w, h: ytH },
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
+      paint: { x: GAP, y: top, w, h: height },
     };
   }
   const usable = vw - GAP * 3;
   const ytW = Math.round(usable * 0.75);
+  // 그림판은 가운데에 조금 작게 띄워요.
+  const pw = Math.min(900, Math.round(vw * 0.6));
+  const ph = Math.min(640, Math.round(height * 0.8));
   return {
     youtube: { x: GAP, y: top, w: ytW, h: height },
     workout: { x: GAP * 2 + ytW, y: top, w: usable - ytW, h: height },
+    paint: { x: Math.round((vw - pw) / 2), y: top + Math.round((height - ph) / 2), w: pw, h: ph },
   };
 }
 
@@ -44,9 +50,13 @@ export default function App() {
   const { user, loading } = useAuth();
   const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
     const r = defaultRects();
-    return { youtube: { open: true, rect: r.youtube }, workout: { open: true, rect: r.workout } };
+    return {
+      youtube: { open: true, rect: r.youtube },
+      workout: { open: true, rect: r.workout },
+      paint: { open: false, rect: r.paint },
+    };
   });
-  const [order, setOrder] = useState<WinId[]>(["youtube", "workout"]);
+  const [order, setOrder] = useState<WinId[]>(["paint", "youtube", "workout"]);
   const [video, setVideo] = useState<Video | null>(() => {
     try {
       return JSON.parse(localStorage.getItem(VIDEO_KEY) ?? "null");
@@ -57,6 +67,7 @@ export default function App() {
 
   useEffect(() => {
     if (video) localStorage.setItem(VIDEO_KEY, JSON.stringify(video));
+    else localStorage.removeItem(VIDEO_KEY);
   }, [video]);
 
   const focus = useCallback((id: WinId) => {
@@ -72,7 +83,11 @@ export default function App() {
     focus(id);
   };
 
-  const closeWin = (id: WinId) => setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
+  const closeWin = (id: WinId) => {
+    setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
+    // 유튜브 창을 닫으면 재생 중인 영상도 비워서, 다시 열 때 빈 창으로 시작해요.
+    if (id === "youtube") setVideo(null);
+  };
   const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
 
   if (loading) {
@@ -129,10 +144,27 @@ export default function App() {
         </Window>
       )}
 
+      {wins.paint.open && (
+        <Window
+          title="그림판"
+          rect={wins.paint.rect}
+          z={z("paint")}
+          active={top === "paint"}
+          onFocus={() => focus("paint")}
+          onClose={() => closeWin("paint")}
+          onChange={(r) => moveWin("paint", r)}
+          minW={380}
+          minH={300}
+        >
+          <PaintWindow />
+        </Window>
+      )}
+
       <Dock
         items={[
           { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube") },
           { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout") },
+          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint") },
         ]}
       />
     </div>
