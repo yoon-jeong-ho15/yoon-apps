@@ -11,7 +11,7 @@ import {
   where,
   type Timestamp,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { db } from "./db";
 import type { Video } from "./youtube";
 
 export type Workout = {

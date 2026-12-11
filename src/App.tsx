@@ -1,15 +1,42 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
 import { useAuth } from "./lib/auth";
 import type { Video } from "./lib/youtube";
 import Window, { type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
 import LoginScreen from "./components/LoginScreen";
-import YouTubeWindow from "./components/YouTubeWindow";
-import WorkoutWindow from "./components/WorkoutWindow";
-import PaintWindow from "./components/PaintWindow";
 
-type WinId = "youtube" | "workout" | "paint";
+// 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
+const loaders = {
+  youtube: () => import("./components/YouTubeWindow"),
+  workout: () => import("./components/WorkoutWindow"),
+  paint: () => import("./components/PaintWindow"),
+  pixel: () => import("./components/PixelWindow"),
+};
+const YouTubeWindow = lazy(loaders.youtube);
+const WorkoutWindow = lazy(loaders.workout);
+const PaintWindow = lazy(loaders.paint);
+const PixelWindow = lazy(loaders.pixel);
+
+// 마우스를 독 버튼에 올리면 미리 받아 둬요.
+const prefetch = (id: keyof typeof loaders) => void loaders[id]().catch(() => {});
+
+function AppLoading({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="app-loading" role="status">
+          <span className="app-loading__bar" />
+          불러오는 중…
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
+type WinId = "youtube" | "workout" | "paint" | "pixel";
 type WinState = { open: boolean; rect: Rect };
 
 const MENU_H = 30;
@@ -30,6 +57,7 @@ function defaultRects(): Record<WinId, Rect> {
       youtube: { x: GAP, y: top, w, h: ytH },
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
+      pixel: { x: GAP, y: top, w, h: height },
     };
   }
   const usable = vw - GAP * 3;
@@ -41,6 +69,12 @@ function defaultRects(): Record<WinId, Rect> {
     youtube: { x: GAP, y: top, w: ytW, h: height },
     workout: { x: GAP * 2 + ytW, y: top, w: usable - ytW, h: height },
     paint: { x: Math.round((vw - pw) / 2), y: top + Math.round((height - ph) / 2), w: pw, h: ph },
+    // 픽셀아트는 정사각형 판이 잘 보이게 세로에 맞춰요.
+    pixel: (() => {
+      const h = Math.min(760, height);
+      const w = Math.min(vw - GAP * 2, Math.max(520, h - 60));
+      return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
+    })(),
   };
 }
 
@@ -53,9 +87,10 @@ export default function App() {
       youtube: { open: false, rect: r.youtube },
       workout: { open: false, rect: r.workout },
       paint: { open: false, rect: r.paint },
+      pixel: { open: false, rect: r.pixel },
     };
   });
-  const [order, setOrder] = useState<WinId[]>(["paint", "youtube", "workout"]);
+  const [order, setOrder] = useState<WinId[]>(["pixel", "paint", "youtube", "workout"]);
   const [video, setVideo] = useState<Video | null>(null);
 
   const focus = useCallback((id: WinId) => {
@@ -113,7 +148,7 @@ export default function App() {
           onChange={(r) => moveWin("youtube", r)}
           minW={360}
         >
-          <YouTubeWindow current={video} onSelect={setVideo} />
+          <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
         </Window>
       )}
 
@@ -128,7 +163,7 @@ export default function App() {
           onChange={(r) => moveWin("workout", r)}
           minW={260}
         >
-          <WorkoutWindow currentVideo={video} />
+          <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
         </Window>
       )}
 
@@ -144,15 +179,34 @@ export default function App() {
           minW={380}
           minH={300}
         >
-          <PaintWindow />
+          <AppLoading><PaintWindow /></AppLoading>
+        </Window>
+      )}
+
+      {wins.pixel.open && (
+        <Window
+          title="픽셀아트"
+          rect={wins.pixel.rect}
+          z={z("pixel")}
+          active={top === "pixel"}
+          onFocus={() => focus("pixel")}
+          onClose={() => closeWin("pixel")}
+          onChange={(r) => moveWin("pixel", r)}
+          minW={420}
+          minH={420}
+        >
+          <AppLoading>
+            <PixelWindow />
+          </AppLoading>
         </Window>
       )}
 
       <Dock
         items={[
-          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube") },
-          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout") },
-          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint") },
+          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube"), onPrefetch: () => prefetch("youtube") },
+          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
+          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
+          { id: "pixel", label: "픽셀아트", icon: "👾", open: wins.pixel.open, onClick: () => openWin("pixel"), onPrefetch: () => prefetch("pixel") },
         ]}
       />
     </div>

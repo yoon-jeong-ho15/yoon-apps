@@ -4,6 +4,7 @@ export type DockItem = {
   icon: string;
   open: boolean;
   onClick: () => void;
+  onPrefetch?: () => void;
 };
 
 export default function Dock({ items }: { items: DockItem[] }) {
@@ -14,6 +15,8 @@ export default function Dock({ items }: { items: DockItem[] }) {
           key={item.id}
           className={`dock__item ${item.open ? "is-open" : ""}`}
           onClick={item.onClick}
+          onPointerEnter={item.onPrefetch}
+          onFocus={item.onPrefetch}
           aria-pressed={item.open}
         >
           <span className="dock__icon" aria-hidden>
