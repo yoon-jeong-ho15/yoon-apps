@@ -1,47 +1,140 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { useEffect } from "react";
-import { useAuthStore } from "./stores/authStore";
-import LoginPage from "./pages/Login";
-import AdminDashboard from "./pages/AdminDashboard";
-import AdminRoute from "./components/route/AdminRoute";
-import HomePage from "./pages/Home";
-import Header from "./components/header/Header";
-import ProtectedRoute from "./components/route/ProtectedRoute";
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "./lib/auth";
+import type { Video } from "./lib/youtube";
+import Window, { type Rect } from "./components/Window";
+import Dock from "./components/Dock";
+import MenuBar from "./components/MenuBar";
+import LoginScreen from "./components/LoginScreen";
+import YouTubeWindow from "./components/YouTubeWindow";
+import WorkoutWindow from "./components/WorkoutWindow";
 
-function App() {
-  const initAuth = useAuthStore((state) => state.initAuth);
+type WinId = "youtube" | "workout";
+type WinState = { open: boolean; rect: Rect };
 
-  useEffect(() => {
-    initAuth();
-  }, [initAuth]);
+const MENU_H = 30;
+const DOCK_H = 84;
+const GAP = 14;
 
-  return (
-    <BrowserRouter>
-      <div className="flex flex-col w-full h-screen bg-gray-200">
-        <Header />
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <HomePage />
-              </ProtectedRoute>
-            }
-          />
-          {/* Admin-only routes */}
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute>
-                <AdminDashboard />
-              </AdminRoute>
-            }
-          />
-        </Routes>
-      </div>
-    </BrowserRouter>
-  );
+// 기본 배치: 유튜브 왼쪽 75%, 운동기록 오른쪽 25%.
+// 좁은 화면에서는 위아래로 쌓아요.
+function defaultRects(): Record<WinId, Rect> {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const top = MENU_H + GAP;
+  const height = Math.max(320, vh - top - DOCK_H - GAP);
+  if (vw < 820) {
+    const w = vw - GAP * 2;
+    const ytH = Math.round(height * 0.55);
+    return {
+      youtube: { x: GAP, y: top, w, h: ytH },
+      workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
+    };
+  }
+  const usable = vw - GAP * 3;
+  const ytW = Math.round(usable * 0.75);
+  return {
+    youtube: { x: GAP, y: top, w: ytW, h: height },
+    workout: { x: GAP * 2 + ytW, y: top, w: usable - ytW, h: height },
+  };
 }
 
-export default App;
+const VIDEO_KEY = "current_video";
+
+export default function App() {
+  const { user, loading } = useAuth();
+  const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
+    const r = defaultRects();
+    return { youtube: { open: true, rect: r.youtube }, workout: { open: true, rect: r.workout } };
+  });
+  const [order, setOrder] = useState<WinId[]>(["youtube", "workout"]);
+  const [video, setVideo] = useState<Video | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(VIDEO_KEY) ?? "null");
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (video) localStorage.setItem(VIDEO_KEY, JSON.stringify(video));
+  }, [video]);
+
+  const focus = useCallback((id: WinId) => {
+    setOrder((o) => (o.at(-1) === id ? o : [...o.filter((x) => x !== id), id]));
+  }, []);
+
+  const openWin = (id: WinId) => {
+    setWins((w) => {
+      if (w[id].open) return w;
+      // 닫았다 다시 열면 기본 자리로 돌아와요.
+      return { ...w, [id]: { open: true, rect: defaultRects()[id] } };
+    });
+    focus(id);
+  };
+
+  const closeWin = (id: WinId) => setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
+  const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
+
+  if (loading) {
+    return (
+      <div className="desktop">
+        <MenuBar />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="desktop">
+        <MenuBar />
+        <LoginScreen />
+      </div>
+    );
+  }
+
+  const top = order.at(-1);
+  const z = (id: WinId) => 10 + order.indexOf(id);
+
+  return (
+    <div className="desktop">
+      <MenuBar />
+
+      {wins.youtube.open && (
+        <Window
+          title="유튜브"
+          rect={wins.youtube.rect}
+          z={z("youtube")}
+          active={top === "youtube"}
+          onFocus={() => focus("youtube")}
+          onClose={() => closeWin("youtube")}
+          onChange={(r) => moveWin("youtube", r)}
+          minW={360}
+        >
+          <YouTubeWindow current={video} onSelect={setVideo} />
+        </Window>
+      )}
+
+      {wins.workout.open && (
+        <Window
+          title="운동기록"
+          rect={wins.workout.rect}
+          z={z("workout")}
+          active={top === "workout"}
+          onFocus={() => focus("workout")}
+          onClose={() => closeWin("workout")}
+          onChange={(r) => moveWin("workout", r)}
+          minW={260}
+        >
+          <WorkoutWindow currentVideo={video} />
+        </Window>
+      )}
+
+      <Dock
+        items={[
+          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube") },
+          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout") },
+        ]}
+      />
+    </div>
+  );
+}

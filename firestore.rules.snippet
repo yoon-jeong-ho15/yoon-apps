@@ -1,0 +1,24 @@
+// 운동 데스크톱 앱용 규칙. 기존 규칙 파일의
+//   service cloud.firestore { match /databases/{database}/documents { ... } }
+// 블록 안에 아래 match 블록만 추가하세요. 기존 규칙은 그대로 두면 돼요.
+
+    match /users/{uid}/workouts/{workoutId} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.exercise is string
+        && request.resource.data.exercise.size() > 0
+        && request.resource.data.exercise.size() <= 40
+        && request.resource.data.reps is int
+        && request.resource.data.reps > 0
+        && request.resource.data.sets is int
+        && request.resource.data.sets >= 0
+        && request.resource.data.date is string;
+
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.sets is int
+        && request.resource.data.sets >= 0
+        && request.resource.data.reps == resource.data.reps
+        && request.resource.data.exercise == resource.data.exercise
+        && request.resource.data.date == resource.data.date;
+    }

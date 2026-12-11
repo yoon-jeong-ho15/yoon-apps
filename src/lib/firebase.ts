@@ -1,0 +1,26 @@
+import { initializeApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+
+const env = import.meta.env;
+
+export const firebaseApp = initializeApp({
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+});
+
+export const auth = getAuth(firebaseApp);
+export const db = getFirestore(firebaseApp);
+
+export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+
+export function createGoogleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.addScope(YOUTUBE_SCOPE);
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
