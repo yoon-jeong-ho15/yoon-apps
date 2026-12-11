@@ -48,7 +48,7 @@ export default function RainPlayer() {
         onClick={() => void toggle()}
         aria-label={playing ? "빗소리 일시정지" : "빗소리 재생"}
       >
-        {playing ? "❚❚" : "▶"}
+        <span className={playing ? "rain__pause" : "rain__tri"} aria-hidden />
       </button>
       <input
         className="rain__vol"

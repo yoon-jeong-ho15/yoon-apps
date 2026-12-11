@@ -355,8 +355,11 @@ body.is-dragging iframe { pointer-events: none; }
 .rain__icon { font-size: 14px; line-height: 1; }
 .rain__play {
   flex: none; width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer;
-  font-size: 8px; font-weight: 800; line-height: 1;
+  display: grid; place-items: center;
   border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink);
 }
+/* 글자(▶ ❚❚)는 글꼴마다 크기가 달라서 도형으로 그려요. */
+.rain__tri { width: 0; height: 0; margin-left: 1px; border-style: solid; border-width: 3.5px 0 3.5px 5px; border-color: transparent transparent transparent currentColor; }
+.rain__pause { width: 5px; height: 6px; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
 .rain__play.is-failed { background: var(--paper); color: #b3261e; }
 .rain__vol { width: 72px; accent-color: var(--accent); }
