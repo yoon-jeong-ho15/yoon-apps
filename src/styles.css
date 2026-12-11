@@ -52,18 +52,18 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .window:not(.is-active) { box-shadow: 2px 2px 0 rgba(29, 29, 31, 0.35); }
 .window__bar {
-  flex: none; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  flex: none; height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 6px;
   border-bottom: 1.5px solid var(--ink); background: var(--paper); cursor: grab; touch-action: none;
 }
-.window__title { margin: 0; font-size: 13px; font-weight: 700; padding: 0 4px; white-space: nowrap; }
+.window__title { margin: 0; font-size: 12px; font-weight: 700; line-height: 1; padding: 0 4px; white-space: nowrap; }
 .window__stripes {
-  flex: 1; height: 11px;
+  flex: 1; height: 7px;
   background: repeating-linear-gradient(to bottom, var(--ink) 0 1px, transparent 1px 3px);
   opacity: 0.85;
 }
 .window:not(.is-active) .window__stripes { opacity: 0.15; }
 .window__close {
-  flex: none; width: 13px; height: 13px; padding: 0; cursor: pointer;
+  flex: none; width: 11px; height: 11px; padding: 0; cursor: pointer;
   border: 1.5px solid var(--ink); background: var(--paper); border-radius: 2px;
 }
 .window__close:hover { background: var(--accent); }
