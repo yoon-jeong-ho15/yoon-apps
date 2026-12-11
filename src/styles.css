@@ -322,11 +322,12 @@ body.is-dragging iframe { pointer-events: none; }
 /* 픽셀아트 */
 .pixel { display: flex; flex-direction: column; height: 100%; }
 .pixel__bar {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px;
   padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
 }
-.pixel__palette { display: grid; grid-template-columns: repeat(16, 20px); gap: 3px; }
-.pixel__swatch { width: 20px; height: 20px; padding: 0; cursor: pointer; border: 1.5px solid var(--ink); border-radius: 3px; }
+.pixel__palette { display: grid; grid-template-columns: repeat(16, 18px); gap: 3px; }
+.pixel__actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pixel__swatch { width: 18px; height: 18px; padding: 0; cursor: pointer; border: 1.5px solid var(--ink); border-radius: 3px; }
 .pixel__swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
 .pixel__stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; container-type: size; background: var(--desk); }
 .pixel__board {
@@ -345,5 +346,18 @@ body.is-dragging iframe { pointer-events: none; }
   background-size: calc(100% / 64) calc(100% / 64);
 }
 @media (max-width: 820px) {
-  .pixel__palette { grid-template-columns: repeat(8, 20px); }
+  .pixel__palette { grid-template-columns: repeat(8, 18px); }
 }
+
+/* 음악 플레이어 */
+.music { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 12px 14px; height: 100%; }
+.music__row { display: flex; align-items: center; gap: 10px; }
+.music__play {
+  flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer;
+  font-size: 11px; font-weight: 800; line-height: 1;
+  border: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink); box-shadow: 2px 2px 0 var(--ink);
+}
+.music__play:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.music__seek { flex: 1; min-width: 0; accent-color: var(--accent); }
+.music__vol { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.music__vol input { width: 33%; min-width: 60px; accent-color: var(--accent); }

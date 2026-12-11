@@ -12,11 +12,13 @@ const loaders = {
   workout: () => import("./components/WorkoutWindow"),
   paint: () => import("./components/PaintWindow"),
   pixel: () => import("./components/PixelWindow"),
+  music: () => import("./components/MusicWindow"),
 };
 const YouTubeWindow = lazy(loaders.youtube);
 const WorkoutWindow = lazy(loaders.workout);
 const PaintWindow = lazy(loaders.paint);
 const PixelWindow = lazy(loaders.pixel);
+const MusicWindow = lazy(loaders.music);
 
 // 마우스를 독 버튼에 올리면 미리 받아 둬요.
 const prefetch = (id: keyof typeof loaders) => void loaders[id]().catch(() => {});
@@ -36,7 +38,7 @@ function AppLoading({ children }: { children: ReactNode }) {
   );
 }
 
-type WinId = "youtube" | "workout" | "paint" | "pixel";
+type WinId = "youtube" | "workout" | "paint" | "pixel" | "music";
 type WinState = { open: boolean; rect: Rect };
 
 const MENU_H = 30;
@@ -58,6 +60,7 @@ function defaultRects(): Record<WinId, Rect> {
       workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
       paint: { x: GAP, y: top, w, h: height },
       pixel: { x: GAP, y: top, w, h: height },
+      music: { x: GAP, y: top, w, h: 130 },
     };
   }
   const usable = vw - GAP * 3;
@@ -75,6 +78,8 @@ function defaultRects(): Record<WinId, Rect> {
       const w = Math.min(vw - GAP * 2, Math.max(520, h - 60));
       return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
     })(),
+    // 음악 플레이어는 오른쪽 아래에 작게 띄워요.
+    music: { x: vw - 320 - GAP * 2, y: Math.max(top, vh - DOCK_H - GAP - 130), w: 320, h: 130 },
   };
 }
 
@@ -88,9 +93,10 @@ export default function App() {
       workout: { open: false, rect: r.workout },
       paint: { open: false, rect: r.paint },
       pixel: { open: false, rect: r.pixel },
+      music: { open: false, rect: r.music },
     };
   });
-  const [order, setOrder] = useState<WinId[]>(["pixel", "paint", "youtube", "workout"]);
+  const [order, setOrder] = useState<WinId[]>(["music", "pixel", "paint", "youtube", "workout"]);
   const [video, setVideo] = useState<Video | null>(null);
 
   const focus = useCallback((id: WinId) => {
@@ -201,12 +207,32 @@ export default function App() {
         </Window>
       )}
 
+      {/* 창을 닫으면 음악도 멈춰요 */}
+      {wins.music.open && (
+        <Window
+          title="빗소리"
+          rect={wins.music.rect}
+          z={z("music")}
+          active={top === "music"}
+          onFocus={() => focus("music")}
+          onClose={() => closeWin("music")}
+          onChange={(r) => moveWin("music", r)}
+          minW={240}
+          minH={120}
+        >
+          <AppLoading>
+            <MusicWindow />
+          </AppLoading>
+        </Window>
+      )}
+
       <Dock
         items={[
           { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube"), onPrefetch: () => prefetch("youtube") },
           { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
           { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
           { id: "pixel", label: "픽셀아트", icon: "👾", open: wins.pixel.open, onClick: () => openWin("pixel"), onPrefetch: () => prefetch("pixel") },
+          { id: "music", label: "빗소리", icon: "🌧️", open: wins.music.open, onClick: () => openWin("music"), onPrefetch: () => prefetch("music") },
         ]}
       />
     </div>
