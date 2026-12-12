@@ -365,17 +365,89 @@ body.is-dragging iframe { pointer-events: none; }
 .rain__play.is-failed { background: var(--paper); color: #b3261e; }
 .rain__vol { width: 72px; accent-color: var(--accent); }
 
-/* 바탕화면 날씨 아스키 아트: 메뉴 바와 독 사이 가운데, 창보다 뒤 */
+/* 바탕화면 날씨 아스키 아트: 메뉴 바와 독 사이 가운데, 창보다 뒤에 거는 액자 */
 .weather-art {
   position: absolute; inset: 30px 0 84px 0; z-index: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  display: flex; align-items: center; justify-content: center;
   pointer-events: none; user-select: none;
+  --sky: #f8f4ea;
 }
-.weather-art__scene {
-  margin: 0; padding: 0;
+.wa {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: clamp(9px, 1.05vw, 15px); line-height: 1.2;
-  color: var(--muted); opacity: 0.7;
-  transition: opacity 0.12s, color 0.12s;
+  font-size: clamp(7px, min(0.95vw, 1.75vh), 15px); line-height: 1.15;
+  color: var(--muted);
 }
-.weather-art__scene.is-flash { color: var(--ink); opacity: 1; }
+.wa__row { white-space: pre; height: 1.15em; }
+.wa__frame { color: #8d857a; }
+.wa__plate { color: var(--ink); }
+.wa__paint {
+  display: inline-block; vertical-align: top; height: 100%;
+  background: var(--sky); transition: background-color 0.12s;
+}
+
+/* 날씨마다 하늘색 */
+.weather-art.is-cloudy, .weather-art.is-fog { --sky: #f1eee8; }
+.weather-art.is-rain, .weather-art.is-thunder { --sky: #e2e1de; }
+.weather-art.is-snow { --sky: #d8dfe6; }
+.weather-art.is-night { --sky: #262b3d; }
+.weather-art.is-night.is-rain, .weather-art.is-night.is-thunder,
+.weather-art.is-night.is-cloudy, .weather-art.is-night.is-fog { --sky: #2c3040; }
+.weather-art.is-flash { --sky: #fbf9f3; }
+.weather-art.is-night.is-flash { --sky: #4b5170; }
+
+/* 낮 색 */
+.wa .c-sun { color: #e2725b; }
+.wa .c-ray { color: #eba27c; }
+.wa .c-moon { color: #f3dd8e; text-shadow: 0 0 6px rgba(243, 221, 142, 0.55); }
+.wa .c-star { color: #e9dfb8; }
+.wa .c-shoot { color: #fff4cf; text-shadow: 0 0 4px rgba(255, 244, 207, 0.8); }
+.wa .c-plane { color: #6b655d; }
+.wa .c-trail { color: #c8c1b5; }
+.wa .c-bird { color: #6b655d; }
+.wa .c-cloud { color: #9c978e; }
+.wa .c-storm { color: #74717a; }
+.wa .c-mtn { color: #aaa192; }
+.wa .c-mtnf { color: #cbc3b4; }
+.wa .c-tree { color: #5f8461; }
+.wa .c-trunk, .wa .c-door, .wa .c-fence { color: #8a6648; }
+.wa .c-roof { color: #b5563f; }
+.wa .c-chim { color: #8f4a3a; }
+.wa .c-wall { color: #5a524a; }
+.wa .c-win { color: #6f93ad; }
+.wa .c-lit { color: #f2c14e; text-shadow: 0 0 6px rgba(242, 193, 78, 0.85); }
+.wa .c-smoke { color: #b1aba1; }
+.wa .c-ground, .wa .c-shore { color: #9b8f78; }
+.wa .c-grass { color: #7f9d66; }
+.wa .c-flower { color: #e2725b; }
+.wa .c-flower2 { color: #e0b13f; }
+.wa .c-water { color: #7fa3b8; }
+.wa .c-ripple { color: #5d8aa6; }
+.wa .c-moonlit { color: #f3dc8a; }
+.wa .c-ice { color: #9fbccd; }
+.wa .c-rain { color: #7895b0; }
+.wa .c-bolt { color: #f0b429; text-shadow: 0 0 8px rgba(240, 180, 41, 0.9); }
+.wa .c-snow, .wa .c-cap { color: #ffffff; text-shadow: 0 0 1px rgba(50, 70, 90, 0.75), 0 0 3px rgba(70, 90, 110, 0.35); }
+.wa .c-fog { color: #b0a99e; }
+.is-fog .wa__paint span:not(.c-fog) { opacity: 0.6; }
+
+/* 밤 색 */
+.is-night .wa .c-mtn { color: #5d6482; }
+.is-night .wa .c-mtnf { color: #474d68; }
+.is-night .wa .c-tree { color: #4f7464; }
+.is-night .wa .c-trunk, .is-night .wa .c-door, .is-night .wa .c-fence { color: #6e5848; }
+.is-night .wa .c-roof { color: #8e4c46; }
+.is-night .wa .c-chim { color: #73403a; }
+.is-night .wa .c-wall { color: #9aa0b8; }
+.is-night .wa .c-smoke { color: #727892; }
+.is-night .wa .c-ground, .is-night .wa .c-shore { color: #6a7090; }
+.is-night .wa .c-grass { color: #4f6f5c; }
+.is-night .wa .c-flower { color: #a8615a; }
+.is-night .wa .c-flower2 { color: #a89450; }
+.is-night .wa .c-water { color: #4f6c88; }
+.is-night .wa .c-ripple { color: #86a2c4; }
+.is-night .wa .c-ice { color: #7f97b3; }
+.is-night .wa .c-rain { color: #8aa3c6; }
+.is-night .wa .c-cloud { color: #6f7592; }
+.is-night .wa .c-storm { color: #60657e; }
+.is-night .wa .c-fog { color: #767c94; }
+.is-night .wa .c-snow, .is-night .wa .c-cap { color: #eef2f8; text-shadow: none; }
