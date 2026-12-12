@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { useWeather, type WeatherKind } from "../lib/weather";
 import { draw, W } from "../lib/weatherScene";
 
-// 바탕화면 가운데에 거는 날씨 그림. 아스키 문자 액자 안에 장면을 그리고,
-// 아래쪽 테에 [ 도시 · 날씨 · 기온 ] 이름표를 끼워요.
+// 바탕화면 가운데에 그리는 날씨 아스키 그림. 아래에 [ 도시 · 날씨 · 기온 ] 을 적어요.
 
-const TICK_MS = 300; // 0.3초마다 한 칸씩 (천천히, CPU도 절반)
+const TICK_MS = 500; // 0.5초마다 한 칸씩
 
-// 이름표는 글자 폭이 일정해야 테두리가 맞아서 영어로 적어요.
+// 글자 폭이 일정해야 가운데 정렬이 맞아서 영어로 적어요.
 const PLATE_LABEL: Record<WeatherKind, string> = {
   clear: "Clear",
   partly: "Partly cloudy",
@@ -32,33 +31,15 @@ function useFrame() {
   return frame;
 }
 
-const PAD = W + 2; // 그림 + 양옆 한 칸
-const SPAN = PAD + 6; // 바깥 테 사이 길이
-
 export default function WeatherArt() {
   const { kind, temp, city } = useWeather();
   const frame = useFrame();
   const grid = draw(kind, frame);
 
-  // 이름표는 늘 보여요. 날씨를 아직 못 받았으면 도시와 기온 자리는 "--" 로 비워 둬요.
-  const info = [city ?? "--", PLATE_LABEL[kind], temp != null ? `${temp}°C` : "--°C"].join(" · ");
-  const plate = `[ ${info.slice(0, SPAN - 8)} ]`;
-  const edge = "o" + "=".repeat(SPAN) + "o";
-  const left = Math.floor((SPAN - plate.length) / 2);
-  const bottom = "o" + "=".repeat(left) + plate + "=".repeat(SPAN - left - plate.length) + "o";
-  const inner = "|| +" + "-".repeat(PAD) + "+ ||";
-  const blank = "|| |" + " ".repeat(PAD) + "| ||";
-
-  // 색 없이 글자만: 액자와 그림을 한 덩어리 글자로 그려요.
-  const lines = [
-    edge,
-    inner,
-    blank,
-    ...grid.map((row) => `|| | ${row.map((cell) => cell.ch).join("")} | ||`),
-    blank,
-    inner,
-    bottom,
-  ];
+  // 그림 아래 가운데에 [ 도시 · 날씨 · 기온 ] 을 적어요. 날씨를 아직 못 받았으면 "--".
+  const info = `[ ${[city ?? "--", PLATE_LABEL[kind], temp != null ? `${temp}°C` : "--°C"].join(" · ")} ]`;
+  const pad = " ".repeat(Math.max(0, Math.floor((W - info.length) / 2)));
+  const lines = [...grid.map((row) => row.map((cell) => cell.ch).join("")), "", pad + info];
 
   return (
     <div className="weather-art" aria-hidden>
