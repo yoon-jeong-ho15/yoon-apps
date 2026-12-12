@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { downloadCanvasPng, useCanvasHistory } from "../lib/canvas";
+import Swatches from "./Swatches";
 
 const COLORS = ["#1d1d1f", "#ffffff", "#e2725b", "#f2c14e", "#7fb685", "#5b8def", "#a77bd6", "#8a6a4f"];
 const SIZES = [3, 8, 18];
@@ -24,11 +26,10 @@ export default function PaintWindow() {
   const drawing = useRef<Point | null>(null);
   // 도형을 그리는 동안: 시작점과 그리기 전 캔버스 (드래그할 때마다 되돌린 뒤 다시 그려서 미리보기)
   const shapeStart = useRef<{ start: Point; snapshot: ImageData } | null>(null);
-  const undoStack = useRef<ImageData[]>([]);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(SIZES[1]);
-  const [canUndo, setCanUndo] = useState(false);
+  const { canUndo, snapshot: takeSnapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
 
   const ctx = () => canvasRef.current?.getContext("2d") ?? null;
 
@@ -54,14 +55,13 @@ export default function PaintWindow() {
       c.fillStyle = BG;
       c.fillRect(0, 0, canvas.width, canvas.height);
       if (prev.width && prev.height) c.drawImage(prev, 0, 0);
-      undoStack.current = [];
-      setCanUndo(false);
+      reset();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, []);
+  }, [reset]);
 
   const point = (e: ReactPointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -111,14 +111,9 @@ export default function PaintWindow() {
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
-    const c = ctx();
-    const canvas = canvasRef.current;
-    if (!c || !canvas) return;
+    const snapshot = takeSnapshot();
+    if (!snapshot) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const snapshot = c.getImageData(0, 0, canvas.width, canvas.height);
-    undoStack.current.push(snapshot);
-    if (undoStack.current.length > MAX_UNDO) undoStack.current.shift();
-    setCanUndo(true);
     const p = point(e);
     if (isShape(tool)) {
       shapeStart.current = { start: p, snapshot };
@@ -146,31 +141,8 @@ export default function PaintWindow() {
     shapeStart.current = null;
   };
 
-  const undo = useCallback(() => {
-    const c = ctx();
-    const last = undoStack.current.pop();
-    if (c && last) c.putImageData(last, 0, 0);
-    setCanUndo(undoStack.current.length > 0);
-  }, []);
-
-  const clear = () => {
-    const c = ctx();
-    const canvas = canvasRef.current;
-    if (!c || !canvas) return;
-    undoStack.current.push(c.getImageData(0, 0, canvas.width, canvas.height));
-    setCanUndo(true);
-    c.fillStyle = BG;
-    c.fillRect(0, 0, canvas.width, canvas.height);
-  };
-
   const save = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const a = document.createElement("a");
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    a.download = `그림-${stamp}.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
+    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "그림");
   };
 
   return (
@@ -200,20 +172,15 @@ export default function PaintWindow() {
           ))}
         </div>
 
-        <div className="paint__group" aria-label="색">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              className={`paint__swatch ${color === c && tool !== "eraser" ? "is-on" : ""}`}
-              style={{ background: c }}
-              onClick={() => {
-                setColor(c);
-                if (tool === "eraser") setTool("pen");
-              }}
-              aria-label={`색 ${c}`}
-            />
-          ))}
-        </div>
+        <Swatches
+          className="paint__group"
+          colors={COLORS}
+          selected={tool === "eraser" ? null : color}
+          onPick={(c) => {
+            setColor(c);
+            if (tool === "eraser") setTool("pen");
+          }}
+        />
 
         <div className="paint__group" aria-label="굵기">
           {SIZES.map((s) => (
@@ -227,7 +194,7 @@ export default function PaintWindow() {
           <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
             ↶ 되돌리기
           </button>
-          <button className="btn btn--icon" onClick={clear}>
+          <button className="btn btn--icon" onClick={() => clear(BG)}>
             전체 지우기
           </button>
           <button className="btn btn--icon btn--primary" onClick={save}>

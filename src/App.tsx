@@ -1,24 +1,9 @@
-import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useState, type ComponentType, type ReactNode } from "react";
 import type { Video } from "./lib/youtube";
-import Window, { type Rect } from "./components/Window";
+import Window, { MENU_H, type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
 import RequireLogin from "./components/RequireLogin";
-
-// 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
-const loaders = {
-  youtube: () => import("./components/YouTubeWindow"),
-  workout: () => import("./components/WorkoutWindow"),
-  paint: () => import("./components/PaintWindow"),
-  pixel: () => import("./components/PixelWindow"),
-};
-const YouTubeWindow = lazy(loaders.youtube);
-const WorkoutWindow = lazy(loaders.workout);
-const PaintWindow = lazy(loaders.paint);
-const PixelWindow = lazy(loaders.pixel);
-
-// 마우스를 독 버튼에 올리면 미리 받아 둬요.
-const prefetch = (id: keyof typeof loaders) => void loaders[id]().catch(() => {});
 
 function AppLoading({ children }: { children: ReactNode }) {
   return (
@@ -35,61 +20,131 @@ function AppLoading({ children }: { children: ReactNode }) {
   );
 }
 
-type WinId = "youtube" | "workout" | "paint" | "pixel";
-type WinState = { open: boolean; rect: Rect };
-
-const MENU_H = 30;
 const DOCK_H = 84;
 const GAP = 14;
 
-// 기본 배치: 유튜브 왼쪽 75%, 운동기록 오른쪽 25%.
-// 좁은 화면에서는 위아래로 쌓아요.
-function defaultRects(): Record<WinId, Rect> {
+// 기본 배치를 계산할 때 쓰는 화면 정보
+type Screen = { vw: number; top: number; height: number; narrow: boolean; usable: number; ytW: number };
+
+function screen(): Screen {
   const vw = window.innerWidth;
-  const vh = window.innerHeight;
   const top = MENU_H + GAP;
-  const height = Math.max(320, vh - top - DOCK_H - GAP);
-  if (vw < 820) {
-    const w = vw - GAP * 2;
-    const ytH = Math.round(height * 0.55);
-    return {
-      youtube: { x: GAP, y: top, w, h: ytH },
-      workout: { x: GAP, y: top + ytH + GAP, w, h: Math.max(260, height - ytH - GAP) },
-      paint: { x: GAP, y: top, w, h: height },
-      pixel: { x: GAP, y: top, w, h: height },
-    };
-  }
+  const height = Math.max(320, window.innerHeight - top - DOCK_H - GAP);
   const usable = vw - GAP * 3;
-  const ytW = Math.round(usable * 0.75);
-  // 그림판은 가운데에 조금 작게 띄워요.
-  const pw = Math.min(900, Math.round(vw * 0.6));
-  const ph = Math.min(640, Math.round(height * 0.8));
-  return {
-    youtube: { x: GAP, y: top, w: ytW, h: height },
-    workout: { x: GAP * 2 + ytW, y: top, w: usable - ytW, h: height },
-    paint: { x: Math.round((vw - pw) / 2), y: top + Math.round((height - ph) / 2), w: pw, h: ph },
-    // 픽셀아트는 정사각형 판이 잘 보이게 세로에 맞춰요.
-    pixel: (() => {
-      const h = Math.min(760, height);
-      const w = Math.min(vw - GAP * 2, Math.max(520, h - 60));
-      return { x: Math.round((vw - w) / 2), y: top + Math.round((height - h) / 2), w, h };
-    })(),
-    // 음악 플레이어는 오른쪽 아래에 작게 띄워요.
-  };
+  return { vw, top, height, narrow: vw < 820, usable, ytW: Math.round(usable * 0.75) };
 }
 
+// 가운데에 띄우는 창
+const centered = (s: Screen, w: number, h: number): Rect => ({
+  x: Math.round((s.vw - w) / 2),
+  y: s.top + Math.round((s.height - h) / 2),
+  w,
+  h,
+});
+
+// 각 앱은 독 버튼을 처음 누를 때 불러와요. 첫 화면은 바탕화면과 독만 받아요.
+// load 는 미리 받기(prefetch)에, C 는 창 안에 그릴 때 써요.
+function lazyApp<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
+  return { load, C: lazy(load) };
+}
+const youtube = lazyApp(() => import("./components/YouTubeWindow"));
+const workout = lazyApp(() => import("./components/WorkoutWindow"));
+const paint = lazyApp(() => import("./components/PaintWindow"));
+const pixel = lazyApp(() => import("./components/PixelWindow"));
+
+// 유튜브 창과 운동기록 창이 같이 쓰는 값 (보고 있는 영상)
+type Shared = { video: Video | null; setVideo: (v: Video | null) => void };
+
+type AppDef = {
+  id: string;
+  title: string;
+  icon: string;
+  load: () => Promise<unknown>;
+  render: (shared: Shared) => ReactNode;
+  rect: (s: Screen) => Rect;
+  minW: number;
+  minH?: number;
+  // 로그인이 필요한 앱이면 안내 문구
+  login?: string;
+};
+
+// 새 앱은 여기에 한 항목만 추가하면 독, 창, 기본 위치가 다 생겨요.
+// (독 버튼 순서도 이 순서예요.)
+const APPS = [
+  {
+    id: "youtube",
+    title: "유튜브",
+    icon: "📺",
+    load: youtube.load,
+    render: ({ video, setVideo }) => <youtube.C current={video} onSelect={setVideo} />,
+    // 기본 배치: 유튜브 왼쪽 75%, 운동기록 오른쪽 25%. 좁은 화면에서는 위아래로 쌓아요.
+    rect: (s) =>
+      s.narrow
+        ? { x: GAP, y: s.top, w: s.vw - GAP * 2, h: Math.round(s.height * 0.55) }
+        : { x: GAP, y: s.top, w: s.ytW, h: s.height },
+    minW: 360,
+    login: "유튜브 검색은 로그인하면 쓸 수 있어요.",
+  },
+  {
+    id: "workout",
+    title: "운동기록",
+    icon: "💪",
+    load: workout.load,
+    render: ({ video }) => <workout.C currentVideo={video} />,
+    rect: (s) => {
+      if (!s.narrow) return { x: GAP * 2 + s.ytW, y: s.top, w: s.usable - s.ytW, h: s.height };
+      const ytH = Math.round(s.height * 0.55);
+      return { x: GAP, y: s.top + ytH + GAP, w: s.vw - GAP * 2, h: Math.max(260, s.height - ytH - GAP) };
+    },
+    minW: 260,
+    login: "운동기록은 계정에 저장돼서 로그인이 필요해요.",
+  },
+  {
+    id: "paint",
+    title: "그림판",
+    icon: "🎨",
+    load: paint.load,
+    render: () => <paint.C />,
+    // 그림판은 가운데에 조금 작게 띄워요.
+    rect: (s) =>
+      s.narrow
+        ? { x: GAP, y: s.top, w: s.vw - GAP * 2, h: s.height }
+        : centered(s, Math.min(900, Math.round(s.vw * 0.6)), Math.min(640, Math.round(s.height * 0.8))),
+    minW: 380,
+    minH: 300,
+  },
+  {
+    id: "pixel",
+    title: "픽셀아트",
+    icon: "👾",
+    load: pixel.load,
+    render: () => <pixel.C />,
+    // 픽셀아트는 정사각형 판이 잘 보이게 세로에 맞춰요.
+    rect: (s) => {
+      if (s.narrow) return { x: GAP, y: s.top, w: s.vw - GAP * 2, h: s.height };
+      const h = Math.min(760, s.height);
+      return centered(s, Math.min(s.vw - GAP * 2, Math.max(520, h - 60)), h);
+    },
+    minW: 420,
+    minH: 420,
+  },
+] as const satisfies readonly AppDef[];
+
+type WinId = (typeof APPS)[number]["id"];
+type WinState = { open: boolean; rect: Rect };
+
+// 마우스를 독 버튼에 올리면 미리 받아 둬요.
+const prefetch = (app: AppDef) => void app.load().catch(() => {});
+
+const defaultRect = (id: WinId) => APPS.find((a) => a.id === id)!.rect(screen());
+
 export default function App() {
-  const [wins, setWins] = useState<Record<WinId, WinState>>(() => {
-    const r = defaultRects();
-    return {
-      // 처음 접속하면 빈 바탕화면이에요. 독 버튼으로 창을 열어요.
-      youtube: { open: false, rect: r.youtube },
-      workout: { open: false, rect: r.workout },
-      paint: { open: false, rect: r.paint },
-      pixel: { open: false, rect: r.pixel },
-    };
+  // 처음 접속하면 빈 바탕화면이에요. 독 버튼으로 창을 열어요.
+  const [wins, setWins] = useState(() => {
+    const s = screen();
+    return Object.fromEntries(APPS.map((a) => [a.id, { open: false, rect: a.rect(s) }])) as Record<WinId, WinState>;
   });
-  const [order, setOrder] = useState<WinId[]>(["pixel", "paint", "youtube", "workout"]);
+  const [order, setOrder] = useState<WinId[]>(() => APPS.map((a) => a.id));
   const [video, setVideo] = useState<Video | null>(null);
 
   const focus = useCallback((id: WinId) => {
@@ -100,7 +155,7 @@ export default function App() {
     setWins((w) => {
       if (w[id].open) return w;
       // 닫았다 다시 열면 기본 자리로 돌아와요.
-      return { ...w, [id]: { open: true, rect: defaultRects()[id] } };
+      return { ...w, [id]: { open: true, rect: defaultRect(id) } };
     });
     focus(id);
   };
@@ -113,87 +168,43 @@ export default function App() {
   const moveWin = (id: WinId, rect: Rect) => setWins((w) => ({ ...w, [id]: { ...w[id], rect } }));
 
   const top = order.at(-1);
-  const z = (id: WinId) => 10 + order.indexOf(id);
+  const shared: Shared = { video, setVideo };
 
   return (
     <div className="desktop">
       <MenuBar />
 
-      {wins.youtube.open && (
-        <Window
-          title="유튜브"
-          rect={wins.youtube.rect}
-          z={z("youtube")}
-          active={top === "youtube"}
-          onFocus={() => focus("youtube")}
-          onClose={() => closeWin("youtube")}
-          onChange={(r) => moveWin("youtube", r)}
-          minW={360}
-        >
-          <RequireLogin why="유튜브 검색은 로그인하면 쓸 수 있어요.">
-            <AppLoading><YouTubeWindow current={video} onSelect={setVideo} /></AppLoading>
-          </RequireLogin>
-        </Window>
-      )}
-
-      {wins.workout.open && (
-        <Window
-          title="운동기록"
-          rect={wins.workout.rect}
-          z={z("workout")}
-          active={top === "workout"}
-          onFocus={() => focus("workout")}
-          onClose={() => closeWin("workout")}
-          onChange={(r) => moveWin("workout", r)}
-          minW={260}
-        >
-          <RequireLogin why="운동기록은 계정에 저장돼서 로그인이 필요해요.">
-            <AppLoading><WorkoutWindow currentVideo={video} /></AppLoading>
-          </RequireLogin>
-        </Window>
-      )}
-
-      {wins.paint.open && (
-        <Window
-          title="그림판"
-          rect={wins.paint.rect}
-          z={z("paint")}
-          active={top === "paint"}
-          onFocus={() => focus("paint")}
-          onClose={() => closeWin("paint")}
-          onChange={(r) => moveWin("paint", r)}
-          minW={380}
-          minH={300}
-        >
-          <AppLoading><PaintWindow /></AppLoading>
-        </Window>
-      )}
-
-      {wins.pixel.open && (
-        <Window
-          title="픽셀아트"
-          rect={wins.pixel.rect}
-          z={z("pixel")}
-          active={top === "pixel"}
-          onFocus={() => focus("pixel")}
-          onClose={() => closeWin("pixel")}
-          onChange={(r) => moveWin("pixel", r)}
-          minW={420}
-          minH={420}
-        >
-          <AppLoading>
-            <PixelWindow />
-          </AppLoading>
-        </Window>
-      )}
+      {APPS.map((app: AppDef & { id: WinId }) => {
+        const win = wins[app.id];
+        if (!win.open) return null;
+        const body = <AppLoading>{app.render(shared)}</AppLoading>;
+        return (
+          <Window
+            key={app.id}
+            title={app.title}
+            rect={win.rect}
+            z={10 + order.indexOf(app.id)}
+            active={top === app.id}
+            onFocus={() => focus(app.id)}
+            onClose={() => closeWin(app.id)}
+            onChange={(r) => moveWin(app.id, r)}
+            minW={app.minW}
+            minH={app.minH}
+          >
+            {app.login ? <RequireLogin why={app.login}>{body}</RequireLogin> : body}
+          </Window>
+        );
+      })}
 
       <Dock
-        items={[
-          { id: "youtube", label: "유튜브", icon: "📺", open: wins.youtube.open, onClick: () => openWin("youtube"), onPrefetch: () => prefetch("youtube") },
-          { id: "workout", label: "운동기록", icon: "💪", open: wins.workout.open, onClick: () => openWin("workout"), onPrefetch: () => prefetch("workout") },
-          { id: "paint", label: "그림판", icon: "🎨", open: wins.paint.open, onClick: () => openWin("paint"), onPrefetch: () => prefetch("paint") },
-          { id: "pixel", label: "픽셀아트", icon: "👾", open: wins.pixel.open, onClick: () => openWin("pixel"), onPrefetch: () => prefetch("pixel") },
-        ]}
+        items={APPS.map((app) => ({
+          id: app.id,
+          label: app.title,
+          icon: app.icon,
+          open: wins[app.id].open,
+          onClick: () => openWin(app.id),
+          onPrefetch: () => prefetch(app),
+        }))}
       />
     </div>
   );

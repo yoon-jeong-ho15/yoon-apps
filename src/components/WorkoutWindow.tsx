@@ -5,21 +5,12 @@ import {
   changeSets,
   createWorkout,
   removeWorkout,
-  todayKey,
   watchWorkouts,
   type Workout,
 } from "../lib/workouts";
 import type { Video } from "../lib/youtube";
+import { formatDate, todayKey } from "../lib/date";
 import CalendarView from "./CalendarView";
-
-function formatDate(key: string) {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
-}
 
 export default function WorkoutWindow({ currentVideo }: { currentVideo: Video | null }) {
   const { user } = useAuth();

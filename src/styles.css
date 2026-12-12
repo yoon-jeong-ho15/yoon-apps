@@ -279,6 +279,13 @@ body.is-dragging iframe { pointer-events: none; }
 .cal__summary { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
 .cal__summary strong { color: var(--ink); }
 
+/* 색 견본 (그림판, 픽셀아트 공용) */
+.swatch {
+  width: 20px; height: 20px; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--ink); border-radius: 4px;
+}
+.swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
+
 /* 그림판 */
 .paint { display: flex; flex-direction: column; height: 100%; }
 .paint__tools {
@@ -292,11 +299,6 @@ body.is-dragging iframe { pointer-events: none; }
   border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
 }
 .paint__tool.is-on { border-color: var(--ink); background: var(--mint); }
-.paint__swatch {
-  width: 20px; height: 20px; padding: 0; cursor: pointer;
-  border: 1.5px solid var(--ink); border-radius: 4px;
-}
-.paint__swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
 .paint__size {
   width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer;
   border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
@@ -328,8 +330,7 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .pixel__palette { display: grid; grid-template-columns: repeat(16, 18px); gap: 3px; }
 .pixel__actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.pixel__swatch { width: 18px; height: 18px; padding: 0; cursor: pointer; border: 1.5px solid var(--ink); border-radius: 3px; }
-.pixel__swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pixel__palette .swatch { width: 18px; height: 18px; border-radius: 3px; }
 .pixel__stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; container-type: size; background: var(--desk); }
 .pixel__board {
   position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1;
