@@ -1,12 +1,13 @@
 import type { WeatherKind } from "../../api/weather";
 
-// 바탕화면 날씨 그림을 글자판(64×22)으로 그려요. 칸마다 글자와 색 이름(c)을 가져요.
-// 뒤에서 앞으로: 하늘(별·해·달·구름) → 먼 산 → 땅과 집·나무 → 앞쪽 풀밭과 연못 → 비·눈·안개.
+// 바탕화면 날씨 그림을 글자판(64×22)으로 그려요. 칸마다 글자와 층 이름(c)을 가져요.
+// 층 이름은 비·눈이 어디를 지나갈 수 있는지 정할 때만 써요 (화면에는 색 없이 글자만).
+// 뒤에서 앞으로: 하늘(해·구름) → 먼 산 → 땅과 집·나무 → 앞쪽 풀밭과 연못 → 비·눈·안개.
 // 그림은 전부 이 프로젝트를 위해 새로 그린 것이에요.
 
 export const W = 64;
 export const H = 22;
-export const BOLT_PERIOD = 36; // 번개 주기 (틱)
+const BOLT_PERIOD = 36; // 번개 주기 (틱)
 
 export type Cell = { ch: string; c: string };
 type Grid = Cell[][];
@@ -14,10 +15,8 @@ type ClassFn = (r: number, c: number, ch: string) => string;
 
 const GROUND = 17; // 땅 줄
 const SOLID = "solid"; // 물체 안쪽(비어 보이지만 뒤를 가리는 칸)
-// 비·눈·연기가 그려질 수 있는 칸 (빈 하늘, 먼 산, 별, 물 위)
-const PASS = new Set(["", "mtn", "mtnf", "star", "water", "ice"]);
-// 눈이 쌓이는 물체
-const CAPPABLE = new Set(["tree", "roof", "chim", "mtn", "fence", "ground", "shore"]);
+// 비·눈·연기가 그려질 수 있는 칸 (빈 하늘, 먼 산, 물 위)
+const PASS = new Set(["", "mtn", "mtnf", "water", "ice"]);
 
 // ── 그림 조각 ─────────────────────────────────────────────
 // 공백은 투명, '$' 는 뒤를 가리는 빈칸이에요.
@@ -56,16 +55,6 @@ const SUN_RAYS = [
     line([5, "/"], [19, "\\"]),
     line([12, "."]),
   ],
-];
-
-const MOON = [
-  "  .-'''-.",
-  " /$$$.-'",
-  "|$$$/",
-  "|$.$|",
-  "|$$$\\",
-  " \\$$$'-.",
-  "  '-...-'",
 ];
 
 const CLOUD_L = [
@@ -226,24 +215,6 @@ function drawMountains(g: Grid) {
   }
 }
 
-function drawStars(g: Grid, f: number) {
-  for (let i = 0; i < 30; i++) {
-    const x = Math.floor(rand(i, 1) * W);
-    const y = Math.floor(rand(i, 2) * 9);
-    const tw = mod(Math.floor(f / 5) + i * 7, 13);
-    put(g, x, y, tw === 0 ? "*" : tw === 1 ? "+" : ".", "star");
-  }
-}
-
-function drawShootingStar(g: Grid, f: number) {
-  const t = f % 110;
-  if (t >= 10) return;
-  const x = 46 - t * 3;
-  const y = 1 + Math.floor(t / 2);
-  put(g, x, y, "*", "shoot");
-  for (let k = 1; k <= 3; k++) if (free(g, x + k, y)) put(g, x + k, y, "-", "shoot");
-}
-
 function drawSun(g: Grid, f: number, x: number, y: number) {
   stamp(g, SUN_RAYS[Math.floor(f / 8) % 2], x, y, "ray");
   stamp(g, SUN_BODY, x + 7, y + 1, "sun");
@@ -267,15 +238,11 @@ function drawBirds(g: Grid, f: number) {
   });
 }
 
-// 가끔 비행기가 오른쪽에서 왼쪽으로 지나가요. 밤에는 깜빡이는 불빛만 보여요.
-function drawPlane(g: Grid, f: number, night: boolean) {
+// 가끔 비행기가 오른쪽에서 왼쪽으로 지나가요.
+function drawPlane(g: Grid, f: number) {
   const t = f % 400;
   const x = W - Math.floor(t / 2);
   if (x < -14) return;
-  if (night) {
-    if (Math.floor(f / 3) % 2 === 0 && free(g, x, 2)) put(g, x, 2, ".", "shoot");
-    return;
-  }
   stamp(g, PLANE, x, 1, "plane");
   // 비행운
   for (let k = 0; k < 4; k++) {
@@ -284,7 +251,7 @@ function drawPlane(g: Grid, f: number, night: boolean) {
   }
 }
 
-function drawGroundAndObjects(g: Grid, night: boolean) {
+function drawGroundAndObjects(g: Grid) {
   for (let c = 0; c < W; c++) put(g, c, GROUND, "_", "ground");
 
   const treeClass: ClassFn = (_r, _c, ch) => (ch === "|" ? "trunk" : "tree");
@@ -293,11 +260,6 @@ function drawGroundAndObjects(g: Grid, night: boolean) {
   stamp(g, ROUND_TREE, 40, GROUND - (ROUND_TREE.length - 1), treeClass);
   stamp(g, HOUSE, HOUSE_X, HOUSE_Y, houseClass);
   stamp(g, FENCE, 53, GROUND - 2, "fence");
-
-  // 밤에는 창문에 불이 켜져요.
-  if (night) {
-    for (const c of [4, 5, 10, 11]) put(g, HOUSE_X + c, HOUSE_Y + 6, "#", "lit");
-  }
 }
 
 function drawSmoke(g: Grid, f: number, windy: boolean) {
@@ -354,7 +316,7 @@ function forWater(fn: (x: number, y: number) => void) {
   for (const [r, a, b] of POND_WATER) for (let c = a; c <= b; c++) fn(POND_X + c, POND_Y + r);
 }
 
-function drawWater(g: Grid, f: number, kind: WeatherKind, night: boolean) {
+function drawWater(g: Grid, f: number, kind: WeatherKind) {
   if (kind === "snow") {
     // 얼어붙은 연못
     forWater((x, y) => {
@@ -366,26 +328,6 @@ function drawWater(g: Grid, f: number, kind: WeatherKind, night: boolean) {
   forWater((x, y) => {
     if (mod((x + shift) * 3 + y * 5, 11) === 0) put(g, x, y, "~", "water");
   });
-  // 밤하늘이 맑으면 달빛이 연못에 비쳐요.
-  if (night && (kind === "clear" || kind === "partly")) {
-    const wob = Math.round(Math.sin(f / 6));
-    put(g, 54 + wob, POND_Y + 1, "=", "moonlit");
-    put(g, 53 - wob, POND_Y + 2, "-", "moonlit");
-    put(g, 54 - wob, POND_Y + 2, "=", "moonlit");
-    put(g, 55 - wob, POND_Y + 2, "-", "moonlit");
-  }
-}
-
-// 위가 비어 있는 물체 칸에 눈을 얹어요.
-function capWithSnow(g: Grid) {
-  for (let y = H - 1; y >= 1; y--) {
-    for (let x = 0; x < W; x++) {
-      const cell = g[y][x];
-      if (!CAPPABLE.has(cell.c)) continue;
-      const above = g[y - 1][x];
-      if (above.c === "" || above.c === "star") g[y][x] = { ch: cell.ch, c: "cap" };
-    }
-  }
 }
 
 function drawRain(g: Grid, f: number, slanted: boolean) {
@@ -451,23 +393,15 @@ function drawFog(g: Grid, f: number) {
   });
 }
 
-export function draw(kind: WeatherKind, isDay: boolean, f: number): Cell[][] {
+export function draw(kind: WeatherKind, f: number): Cell[][] {
   const g: Grid = Array.from({ length: H }, () => Array.from({ length: W }, () => ({ ch: " ", c: "" })));
-  const night = !isDay;
   const stormy = kind === "rain" || kind === "snow" || kind === "thunder";
   const sunny = kind === "clear" || kind === "partly";
 
   // 하늘
-  if (night && sunny) {
-    drawStars(g, f);
-    if (kind === "clear") drawShootingStar(g, f);
-  }
   if (kind !== "fog") drawMountains(g);
-  if (sunny) {
-    if (isDay) drawSun(g, f, 1, 0);
-    else stamp(g, MOON, 50, 1, "moon");
-  }
-  if (!stormy && kind !== "fog") drawPlane(g, f, night);
+  if (sunny) drawSun(g, f, 1, 0);
+  if (!stormy && kind !== "fog") drawPlane(g, f);
 
   if (kind === "partly") {
     stamp(g, CLOUD_S, driftX(f, 12, 14), 3, "cloud");
@@ -487,14 +421,13 @@ export function draw(kind: WeatherKind, isDay: boolean, f: number): Cell[][] {
     stamp(g, CLOUD_S, 50 - sway, 3, cls);
     stamp(g, CLOUD_L, 20 - sway, 1, cls);
   }
-  if (sunny && isDay) drawBirds(g, f);
+  if (sunny) drawBirds(g, f);
 
   // 땅
-  drawGroundAndObjects(g, night);
+  drawGroundAndObjects(g);
   drawForeground(g, kind);
-  if (kind === "snow") capWithSnow(g);
   drawSmoke(g, f, kind === "thunder");
-  drawWater(g, f, kind, night);
+  drawWater(g, f, kind);
 
   // 날씨
   if (kind === "rain" || kind === "thunder") drawRain(g, f, kind === "thunder");
