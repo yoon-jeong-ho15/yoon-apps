@@ -5,7 +5,7 @@ import { draw, W } from "../lib/weatherScene";
 // 바탕화면 가운데에 거는 날씨 그림. 아스키 문자 액자 안에 장면을 그리고,
 // 아래쪽 테에 [ 도시 · 날씨 · 기온 ] 이름표를 끼워요.
 
-const TICK_MS = 150;
+const TICK_MS = 300; // 0.3초마다 한 칸씩 (천천히, CPU도 절반)
 
 // 이름표는 글자 폭이 일정해야 테두리가 맞아서 영어로 적어요.
 const PLATE_LABEL: Record<WeatherKind, string> = {
