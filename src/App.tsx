@@ -52,6 +52,7 @@ const youtube = lazyApp(() => import("./components/YouTubeWindow"));
 const workout = lazyApp(() => import("./components/WorkoutWindow"));
 const paint = lazyApp(() => import("./components/PaintWindow"));
 const pixel = lazyApp(() => import("./components/PixelWindow"));
+const bricks = lazyApp(() => import("./components/BrickWindow"));
 
 // 유튜브 창과 운동기록 창이 같이 쓰는 값 (보고 있는 영상)
 type Shared = { video: Video | null; setVideo: (v: Video | null) => void };
@@ -61,7 +62,8 @@ type AppDef = {
   title: string;
   icon: string;
   load: () => Promise<unknown>;
-  render: (shared: Shared) => ReactNode;
+  // active: 맨 앞 창인지 (게임은 뒤로 가면 멈춰요)
+  render: (shared: Shared, active: boolean) => ReactNode;
   rect: (s: Screen) => Rect;
   minW: number;
   minH?: number;
@@ -129,6 +131,21 @@ const APPS = [
     minW: 420,
     minH: 420,
   },
+  {
+    id: "bricks",
+    title: "벽돌깨기",
+    icon: "🧱",
+    load: bricks.load,
+    render: (_shared, active) => <bricks.C active={active} />,
+    // 4:3 판이 잘 보이게 가운데에 띄워요.
+    rect: (s) => {
+      if (s.narrow) return { x: GAP, y: s.top, w: s.vw - GAP * 2, h: Math.min(s.height, Math.round(s.vw * 0.85)) };
+      const h = Math.min(620, s.height);
+      return centered(s, Math.min(s.vw - GAP * 2, Math.round((h - 70) * (4 / 3)) + 24), h);
+    },
+    minW: 340,
+    minH: 320,
+  },
 ] as const satisfies readonly AppDef[];
 
 type WinId = (typeof APPS)[number]["id"];
@@ -179,7 +196,7 @@ export default function App() {
       {APPS.map((app: AppDef & { id: WinId }) => {
         const win = wins[app.id];
         if (!win.open) return null;
-        const body = <AppLoading>{app.render(shared)}</AppLoading>;
+        const body = <AppLoading>{app.render(shared, top === app.id)}</AppLoading>;
         return (
           <Window
             key={app.id}

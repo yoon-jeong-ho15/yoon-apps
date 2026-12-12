@@ -384,3 +384,24 @@ body.is-dragging iframe { pointer-events: none; }
   font-size: clamp(7px, min(0.95vw, 1.75vh), 15px); line-height: 1.15;
   color: var(--muted);
 }
+
+/* 벽돌깨기 */
+.bricks { display: flex; flex-direction: column; height: 100%; }
+.bricks__bar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
+  padding: 6px 10px; border-bottom: 1.5px solid var(--ink); font-size: 12px;
+}
+.bricks__stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.bricks__stats > span { display: inline-flex; align-items: center; gap: 4px; }
+.bricks__life { width: 9px; height: 9px; border: 1.5px solid var(--ink); border-radius: 50%; }
+.bricks__life.is-on { background: var(--accent); }
+.bricks__best { color: var(--muted); }
+.bricks__actions { display: flex; gap: 6px; }
+.bricks__stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 10px; container-type: size; background: var(--desk); }
+.bricks__stage canvas {
+  display: block; width: min(100cqw, calc(100cqh * 4 / 3)); aspect-ratio: 4 / 3;
+  border: 1.5px solid var(--ink); box-shadow: var(--shadow); cursor: pointer; touch-action: none;
+}
+.bricks__stage canvas.is-playing { cursor: none;
+}
+.bricks__help { flex: none; margin: 0; padding: 4px 10px; font-size: 11px; color: var(--muted); border-top: 1.5px solid var(--ink); text-align: center; }
