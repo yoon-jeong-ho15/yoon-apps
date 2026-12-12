@@ -13,16 +13,6 @@ export type Weather = {
 const KINDS: WeatherKind[] = ["clear", "partly", "cloudy", "fog", "rain", "snow", "thunder"];
 const REFRESH_MS = 30 * 60 * 1000;
 
-export const KIND_LABEL: Record<WeatherKind, string> = {
-  clear: "맑음",
-  partly: "구름 조금",
-  cloudy: "흐림",
-  fog: "안개",
-  rain: "비",
-  snow: "눈",
-  thunder: "뇌우",
-};
-
 // 날씨를 못 받으면(로컬 실행, 오류) 시계로 낮/밤만 맞춘 맑은 하늘을 보여줘요.
 function fallback(): Weather {
   const h = new Date().getHours();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { KIND_LABEL, useWeather, type WeatherKind } from "../lib/weather";
+import { useWeather, type WeatherKind } from "../lib/weather";
 
 // 바탕화면 가운데에 그리는 날씨 아스키 아트.
 // 46×15 칸짜리 글자판에 하늘(해·달·구름), 땅(나무·집), 움직이는 것(비·눈·안개)을 겹쳐 그려요.
@@ -199,6 +199,34 @@ function draw(kind: WeatherKind, isDay: boolean, f: number): string {
   return g.map((r) => r.join("").trimEnd()).join("\n");
 }
 
+// 액자 아래 이름표는 글자 폭이 일정해야 테두리가 맞아서 영어로 적어요.
+const PLATE_LABEL: Record<WeatherKind, string> = {
+  clear: "Clear",
+  partly: "Partly cloudy",
+  cloudy: "Cloudy",
+  fog: "Fog",
+  rain: "Rain",
+  snow: "Snow",
+  thunder: "Thunderstorm",
+};
+
+// 그림 둘레에 아스키 문자로 액자 테두리를 둘러요. 바깥 테(=, ||) 안에 얇은 안쪽 테,
+// 아래쪽 테 가운데에는 [ 도시 · 날씨 · 기온 ] 이름표를 끼워요.
+function framed(scene: string, plate: string): string {
+  const lines = scene.split("\n").map((l) => l.padEnd(W));
+  const span = W + 8;
+  const top = "o" + "=".repeat(span) + "o";
+  let bottom = top;
+  if (plate) {
+    const tag = `[ ${plate.slice(0, span - 6)} ]`;
+    const left = Math.floor((span - tag.length) / 2);
+    bottom = "o" + "=".repeat(left) + tag + "=".repeat(span - left - tag.length) + "o";
+  }
+  const inner = "|| +" + "-".repeat(W + 2) + "+ ||";
+  const blank = "|| |" + " ".repeat(W + 2) + "| ||";
+  return [top, inner, blank, ...lines.map((l) => `|| | ${l} | ||`), blank, inner, bottom].join("\n");
+}
+
 // 움직임 줄이기 설정이면 멈춘 한 장면만 보여줘요. 탭이 안 보일 때도 멈춰요.
 function useFrame() {
   const [frame, setFrame] = useState(7);
@@ -218,18 +246,12 @@ export default function WeatherArt() {
   const frame = useFrame();
   const flash = kind === "thunder" && frame % 40 < 2;
 
-  // 실제 날씨를 받았을 때만 도시와 기온을 적어요.
-  const caption = city ? [city, KIND_LABEL[kind], temp != null ? `${temp}°` : null].filter(Boolean).join(" · ") : "";
+  // 실제 날씨를 받았을 때만 도시, 날씨, 기온을 이름표에 적어요.
+  const plate = city ? [city, PLATE_LABEL[kind], temp != null ? `${temp}°C` : null].filter(Boolean).join(" · ") : "";
 
   return (
     <div className="weather-art" aria-hidden>
-      {/* 벽에 건 액자: 나무 테 → 흰 매트 → 그림 */}
-      <div className="weather-art__frame">
-        <div className="weather-art__mat">
-          <pre className={`weather-art__scene${flash ? " is-flash" : ""}`}>{draw(kind, isDay, frame)}</pre>
-        </div>
-      </div>
-      {caption && <div className="weather-art__caption">{caption}</div>}
+      <pre className={`weather-art__scene${flash ? " is-flash" : ""}`}>{framed(draw(kind, isDay, frame), plate)}</pre>
     </div>
   );
 }
