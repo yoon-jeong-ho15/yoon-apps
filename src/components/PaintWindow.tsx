@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { downloadCanvasPng, useCanvasHistory } from "../lib/canvas";
+import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
 import Swatches from "./Swatches";
 
 const COLORS = ["#1d1d1f", "#ffffff", "#e2725b", "#f2c14e", "#7fb685", "#5b8def", "#a77bd6", "#8a6a4f"];
 const SIZES = [3, 8, 18];
 const MAX_UNDO = 30;
 const BG = "#ffffff";
+// 펜 가장자리는 부드럽게 번져 있어서, 버킷이 그 틈에 하얀 테를 남기지 않게 허용치를 넉넉히 줘요.
+const FILL_TOLERANCE = 100;
 
 type Shape = "rect" | "ellipse" | "rectFill" | "ellipseFill";
-type Tool = "pen" | "eraser" | Shape;
+type Tool = "pen" | "eraser" | "bucket" | Shape;
 type Point = { x: number; y: number };
 
 const SHAPES: { id: Shape; label: string; icon: string }[] = [
@@ -18,7 +20,7 @@ const SHAPES: { id: Shape; label: string; icon: string }[] = [
   { id: "ellipseFill", label: "원 (색칠)", icon: "●" },
 ];
 
-const isShape = (t: Tool): t is Shape => t !== "pen" && t !== "eraser";
+const isShape = (t: Tool): t is Shape => t !== "pen" && t !== "eraser" && t !== "bucket";
 
 export default function PaintWindow() {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -115,6 +117,11 @@ export default function PaintWindow() {
     if (!snapshot) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = point(e);
+    if (tool === "bucket") {
+      const c = ctx();
+      if (c) floodFill(c, p.x, p.y, color, FILL_TOLERANCE);
+      return;
+    }
     if (isShape(tool)) {
       shapeStart.current = { start: p, snapshot };
       return;
@@ -154,6 +161,14 @@ export default function PaintWindow() {
           </button>
           <button className={`paint__tool ${tool === "eraser" ? "is-on" : ""}`} onClick={() => setTool("eraser")} aria-pressed={tool === "eraser"}>
             🧽 지우개
+          </button>
+          <button
+            className={`paint__tool ${tool === "bucket" ? "is-on" : ""}`}
+            onClick={() => setTool("bucket")}
+            aria-pressed={tool === "bucket"}
+            title="페인트 버킷 · 누른 곳과 이어진 같은 색 영역을 칠해요"
+          >
+            🪣 채우기
           </button>
         </div>
 
@@ -210,7 +225,7 @@ export default function PaintWindow() {
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
-          className={tool === "eraser" ? "is-eraser" : ""}
+          className={tool === "eraser" ? "is-eraser" : tool === "bucket" ? "is-bucket" : ""}
           onLostPointerCapture={onUp}
         />
       </div>

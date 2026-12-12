@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { downloadCanvasPng, useCanvasHistory } from "../lib/canvas";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
 import Swatches from "./Swatches";
 
-const SIZE = 64;
-const EXPORT_SCALE = 16; // 저장할 때 1024×1024 로 키워요.
+const SIZES = [16, 32, 64] as const;
+type Size = (typeof SIZES)[number];
+const EXPORT_PX = 1024; // 어느 크기든 저장할 때 1024×1024 로 또렷하게 키워요.
+const BG = "#ffffff";
+type Tool = "pen" | "bucket";
 
 // 이 앱용으로 고른 32색: 무채색 7 + 빨강·갈색·주황 9 + 노랑·초록 6 + 파랑·남색 6 + 보라·분홍·살구 4
 const PALETTE = [
@@ -19,21 +22,45 @@ export default function PixelWindow() {
   const painting = useRef(false);
   const lastCell = useRef<[number, number] | null>(null);
   const [color, setColor] = useState(PALETTE[0]);
-  const { canUndo, snapshot, undo, clear } = useCanvasHistory(canvasRef, MAX_UNDO);
+  const [tool, setTool] = useState<Tool>("pen");
+  const [size, setSize] = useState<Size>(64);
+  // 그림이 있는 채로 크기를 바꾸려 하면, 지워진다고 한 번 물어봐요.
+  const [pendingSize, setPendingSize] = useState<Size | null>(null);
+  const { canUndo, snapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
 
+  // 크기가 바뀌면 (처음 열 때도) 흰 캔버스로 새로 시작해요. 예전 크기의 되돌리기 기록은 맞지 않아 비워요.
   useEffect(() => {
     const c = canvasRef.current?.getContext("2d");
     if (!c) return;
-    c.fillStyle = "#ffffff";
-    c.fillRect(0, 0, SIZE, SIZE);
-  }, []);
+    c.fillStyle = BG;
+    c.fillRect(0, 0, size, size);
+    reset();
+  }, [size, reset]);
+
+  const isBlank = () => {
+    const c = canvasRef.current?.getContext("2d");
+    if (!c) return true;
+    const d = c.getImageData(0, 0, size, size).data;
+    for (let i = 0; i < d.length; i++) if (d[i] !== 255) return false;
+    return true;
+  };
+
+  const pickSize = (next: Size) => {
+    if (next === size) return setPendingSize(null);
+    if (isBlank()) {
+      setPendingSize(null);
+      setSize(next);
+    } else {
+      setPendingSize(next);
+    }
+  };
 
   const cellAt = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - rect.left) / rect.width) * SIZE);
-    const y = Math.floor(((e.clientY - rect.top) / rect.height) * SIZE);
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * size);
+    const y = Math.floor(((e.clientY - rect.top) / rect.height) * size);
     return [x, y];
   };
 
@@ -50,7 +77,7 @@ export default function PixelWindow() {
     const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
     for (;;) {
-      if (x0 >= 0 && y0 >= 0 && x0 < SIZE && y0 < SIZE) c.fillRect(x0, y0, 1, 1);
+      if (x0 >= 0 && y0 >= 0 && x0 < size && y0 < size) c.fillRect(x0, y0, 1, 1);
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 >= dy) { err += dy; x0 += sx; }
@@ -60,6 +87,14 @@ export default function PixelWindow() {
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
+    if (tool === "bucket") {
+      const c = canvasRef.current?.getContext("2d");
+      const cell = cellAt(e);
+      if (!c || !cell) return;
+      snapshot();
+      floodFill(c, cell[0], cell[1], color);
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     snapshot();
     painting.current = true;
@@ -77,18 +112,59 @@ export default function PixelWindow() {
   };
 
   const save = () => {
-    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "픽셀아트", EXPORT_SCALE);
+    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "픽셀아트", EXPORT_PX / size);
   };
 
   return (
     <div className="pixel">
       <div className="pixel__bar">
         <Swatches className="pixel__palette" colors={PALETTE} selected={color} onPick={setColor} />
+        <div className="pixel__tools">
+          <div className="seg" role="radiogroup" aria-label="도구">
+            <button role="radio" aria-checked={tool === "pen"} className={`seg__btn ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")}>
+              ✏️ 펜
+            </button>
+            <button
+              role="radio"
+              aria-checked={tool === "bucket"}
+              className={`seg__btn ${tool === "bucket" ? "is-on" : ""}`}
+              onClick={() => setTool("bucket")}
+              title="페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요"
+            >
+              🪣 채우기
+            </button>
+          </div>
+          {pendingSize ? (
+            <div className="pixel__confirm" role="alert">
+              <span>{pendingSize}×{pendingSize}로 바꾸면 지금 그림이 지워져요.</span>
+              <button
+                className="btn btn--icon btn--primary"
+                onClick={() => {
+                  setSize(pendingSize);
+                  setPendingSize(null);
+                }}
+              >
+                바꾸기
+              </button>
+              <button className="btn btn--icon" onClick={() => setPendingSize(null)}>
+                취소
+              </button>
+            </div>
+          ) : (
+            <div className="seg" role="radiogroup" aria-label="캔버스 크기">
+              {SIZES.map((s) => (
+                <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)}>
+                  {s}×{s}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="pixel__actions">
           <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
             ↶ 되돌리기
           </button>
-          <button className="btn btn--icon" onClick={() => clear("#ffffff")}>
+          <button className="btn btn--icon" onClick={() => clear(BG)}>
             전부 지우기
           </button>
           <button className="btn btn--primary btn--icon" onClick={save}>
@@ -97,11 +173,12 @@ export default function PixelWindow() {
         </div>
       </div>
       <div className="pixel__stage">
-        <div className="pixel__board">
+        <div className="pixel__board" style={{ "--cells": size } as CSSProperties}>
           <canvas
             ref={canvasRef}
-            width={SIZE}
-            height={SIZE}
+            className={tool === "bucket" ? "is-bucket" : ""}
+            width={size}
+            height={size}
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={stop}
