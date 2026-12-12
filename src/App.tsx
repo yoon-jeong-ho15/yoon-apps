@@ -4,6 +4,7 @@ import Window, { MENU_H, type Rect } from "./components/Window";
 import Dock from "./components/Dock";
 import MenuBar from "./components/MenuBar";
 import RequireLogin from "./components/RequireLogin";
+import WeatherArt from "./components/WeatherArt";
 
 function AppLoading({ children }: { children: ReactNode }) {
   return (
@@ -173,6 +174,7 @@ export default function App() {
   return (
     <div className="desktop">
       <MenuBar />
+      <WeatherArt />
 
       {APPS.map((app: AppDef & { id: WinId }) => {
         const win = wins[app.id];
