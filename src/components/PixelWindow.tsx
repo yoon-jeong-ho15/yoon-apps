@@ -17,6 +17,18 @@ const PALETTE = [
 ];
 const MAX_UNDO = 50;
 
+// 채우기에서 칸 색을 "가장 가까운 팔레트 색"으로 읽어요. 브라우저가 읽은 색을 살짝 흔들어도 같은 색으로 봐요.
+const PALETTE_RGB = PALETTE.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+const nearestPalette = (r: number, g: number, b: number) => {
+  let best = 0, bestD = Infinity;
+  for (let k = 0; k < PALETTE_RGB.length; k++) {
+    const [pr, pg, pb] = PALETTE_RGB[k];
+    const dd = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+    if (dd < bestD) { bestD = dd; best = k; }
+  }
+  return best;
+};
+
 export default function PixelWindow() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const painting = useRef(false);
@@ -92,7 +104,7 @@ export default function PixelWindow() {
       const cell = cellAt(e);
       if (!c || !cell) return;
       snapshot();
-      floodFill(c, cell[0], cell[1], color);
+      floodFill(c, cell[0], cell[1], color, 0, nearestPalette);
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);

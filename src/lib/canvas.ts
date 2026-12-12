@@ -76,8 +76,17 @@ const parseHex = (hex: string): [number, number, number] => {
 
 // 페인트 버킷: (x, y) 와 이어진 비슷한 색 영역을 color 로 칠해요.
 // tolerance 는 색 차이 허용치(0~255). 그림판처럼 가장자리가 부드럽게 번진 그림은 조금 크게 줘야 틈이 안 남아요.
+// keyOf 를 주면 색을 그 값(예: 가장 가까운 팔레트 색 번호)으로 묶어서 같은 묶음끼리 칠해요.
+// 어떤 브라우저(사파리 등)는 개인정보 보호로 캔버스에서 읽은 색을 몇 단위씩 흔들어서, 정확히 같은 색만 비교하면 몇 칸만 칠해져요.
 // 칠한 칸이 있으면 true.
-export function floodFill(c: CanvasRenderingContext2D, x: number, y: number, color: string, tolerance = 0) {
+export function floodFill(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  tolerance = 0,
+  keyOf?: (r: number, g: number, b: number) => number,
+) {
   const { width: w, height: h } = c.canvas;
   x = Math.floor(x);
   y = Math.floor(y);
@@ -87,13 +96,21 @@ export function floodFill(c: CanvasRenderingContext2D, x: number, y: number, col
   const start = (y * w + x) * 4;
   const [tr, tg, tb, ta] = [d[start], d[start + 1], d[start + 2], d[start + 3]];
   const [fr, fg, fb] = parseHex(color);
-  if (tr === fr && tg === fg && tb === fb && ta === 255) return false;
-
-  const matches = (i: number) =>
-    Math.abs(d[i] - tr) <= tolerance &&
-    Math.abs(d[i + 1] - tg) <= tolerance &&
-    Math.abs(d[i + 2] - tb) <= tolerance &&
-    Math.abs(d[i + 3] - ta) <= tolerance;
+  let matches: (i: number) => boolean;
+  if (keyOf) {
+    const target = keyOf(tr, tg, tb);
+    if (target === keyOf(fr, fg, fb)) return false;
+    const keys = new Int32Array(w * h);
+    for (let p = 0; p < w * h; p++) keys[p] = keyOf(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]);
+    matches = (i: number) => keys[i >> 2] === target;
+  } else {
+    if (Math.abs(tr - fr) <= 2 && Math.abs(tg - fg) <= 2 && Math.abs(tb - fb) <= 2 && ta === 255) return false;
+    matches = (i: number) =>
+      Math.abs(d[i] - tr) <= tolerance &&
+      Math.abs(d[i + 1] - tg) <= tolerance &&
+      Math.abs(d[i + 2] - tb) <= tolerance &&
+      Math.abs(d[i + 3] - ta) <= tolerance;
+  }
   const seen = new Uint8Array(w * h);
 
   // 가로줄 단위로 칠해 나가는 방식 (스택에는 줄의 시작점만 넣어요).
