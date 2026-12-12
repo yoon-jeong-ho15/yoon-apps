@@ -223,7 +223,12 @@ export default function WeatherArt() {
 
   return (
     <div className="weather-art" aria-hidden>
-      <pre className={`weather-art__scene${flash ? " is-flash" : ""}`}>{draw(kind, isDay, frame)}</pre>
+      {/* 벽에 건 액자: 나무 테 → 흰 매트 → 그림 */}
+      <div className="weather-art__frame">
+        <div className="weather-art__mat">
+          <pre className={`weather-art__scene${flash ? " is-flash" : ""}`}>{draw(kind, isDay, frame)}</pre>
+        </div>
+      </div>
       {caption && <div className="weather-art__caption">{caption}</div>}
     </div>
   );
