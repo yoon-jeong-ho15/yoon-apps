@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { downloadCanvasPng, useCanvasHistory } from "../lib/canvas";
+import Swatches from "./Swatches";
 
 const SIZE = 64;
 const EXPORT_SCALE = 16; // 저장할 때 1024×1024 로 키워요.
@@ -17,31 +19,7 @@ export default function PixelWindow() {
   const painting = useRef(false);
   const lastCell = useRef<[number, number] | null>(null);
   const [color, setColor] = useState(PALETTE[0]);
-  const undoStack = useRef<ImageData[]>([]);
-  const [canUndo, setCanUndo] = useState(false);
-
-  const snapshot = () => {
-    const c = canvasRef.current?.getContext("2d");
-    if (!c) return;
-    undoStack.current.push(c.getImageData(0, 0, SIZE, SIZE));
-    if (undoStack.current.length > MAX_UNDO) undoStack.current.shift();
-    setCanUndo(true);
-  };
-
-  const undo = () => {
-    const c = canvasRef.current?.getContext("2d");
-    const last = undoStack.current.pop();
-    if (c && last) c.putImageData(last, 0, 0);
-    setCanUndo(undoStack.current.length > 0);
-  };
-
-  const clearAll = () => {
-    const c = canvasRef.current?.getContext("2d");
-    if (!c) return;
-    snapshot();
-    c.fillStyle = "#ffffff";
-    c.fillRect(0, 0, SIZE, SIZE);
-  };
+  const { canUndo, snapshot, undo, clear } = useCanvasHistory(canvasRef, MAX_UNDO);
 
   useEffect(() => {
     const c = canvasRef.current?.getContext("2d");
@@ -99,42 +77,18 @@ export default function PixelWindow() {
   };
 
   const save = () => {
-    const src = canvasRef.current;
-    if (!src) return;
-    const out = document.createElement("canvas");
-    out.width = SIZE * EXPORT_SCALE;
-    out.height = SIZE * EXPORT_SCALE;
-    const c = out.getContext("2d")!;
-    c.imageSmoothingEnabled = false;
-    c.drawImage(src, 0, 0, out.width, out.height);
-    const a = document.createElement("a");
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    a.download = `픽셀아트-${stamp}.png`;
-    a.href = out.toDataURL("image/png");
-    a.click();
+    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "픽셀아트", EXPORT_SCALE);
   };
 
   return (
     <div className="pixel">
       <div className="pixel__bar">
-        <div className="pixel__palette" role="radiogroup" aria-label="색">
-          {PALETTE.map((p) => (
-            <button
-              key={p}
-              role="radio"
-              aria-checked={color === p}
-              aria-label={`색 ${p}`}
-              className={`pixel__swatch ${color === p ? "is-on" : ""}`}
-              style={{ background: p }}
-              onClick={() => setColor(p)}
-            />
-          ))}
-        </div>
+        <Swatches className="pixel__palette" colors={PALETTE} selected={color} onPick={setColor} />
         <div className="pixel__actions">
           <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
             ↶ 되돌리기
           </button>
-          <button className="btn btn--icon" onClick={clearAll}>
+          <button className="btn btn--icon" onClick={() => clear("#ffffff")}>
             전부 지우기
           </button>
           <button className="btn btn--primary btn--icon" onClick={save}>

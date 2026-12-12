@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { todayKey, watchMonth, type DaySummary } from "../lib/workouts";
+import { todayKey } from "../lib/date";
+import { watchMonth, type DaySummary } from "../lib/workouts";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 

@@ -15,7 +15,8 @@ type Props = {
   minH?: number;
 };
 
-const MENU_H = 30;
+// 위쪽 메뉴바 높이 (styles.css 의 .menubar 와 맞춰요). 창은 이 아래로만 움직여요.
+export const MENU_H = 30;
 
 export default function Window({
   title,

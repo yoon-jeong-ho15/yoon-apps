@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./db";
 import type { Video } from "./youtube";
+import { monthRange } from "./date";
 
 export type Workout = {
   id: string;
@@ -25,14 +26,8 @@ export type Workout = {
   createdAt: Timestamp | null;
 };
 
-export function todayKey(d = new Date()) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 const workoutsCol = (uid: string) => collection(db, "users", uid, "workouts");
+const workoutDoc = (uid: string, id: string) => doc(workoutsCol(uid), id);
 
 export function watchWorkouts(
   uid: string,
@@ -63,12 +58,8 @@ export function watchMonth(
   onChange: (days: Record<string, DaySummary>) => void,
   onError: (e: Error) => void,
 ) {
-  const mm = String(month).padStart(2, "0");
-  const q = query(
-    workoutsCol(uid),
-    where("date", ">=", `${year}-${mm}-01`),
-    where("date", "<=", `${year}-${mm}-31`),
-  );
+  const { from, to } = monthRange(year, month);
+  const q = query(workoutsCol(uid), where("date", ">=", from), where("date", "<=", to));
   return onSnapshot(
     q,
     (snap) => {
@@ -107,14 +98,14 @@ export async function createWorkout(
 }
 
 export function changeSets(uid: string, id: string, delta: 1 | -1) {
-  return updateDoc(doc(db, "users", uid, "workouts", id), {
+  return updateDoc(workoutDoc(uid, id), {
     sets: increment(delta),
     updatedAt: serverTimestamp(),
   });
 }
 
 export function attachVideo(uid: string, id: string, video: Video) {
-  return updateDoc(doc(db, "users", uid, "workouts", id), {
+  return updateDoc(workoutDoc(uid, id), {
     videoId: video.id,
     videoTitle: video.title,
     updatedAt: serverTimestamp(),
@@ -122,5 +113,5 @@ export function attachVideo(uid: string, id: string, video: Video) {
 }
 
 export function removeWorkout(uid: string, id: string) {
-  return deleteDoc(doc(db, "users", uid, "workouts", id));
+  return deleteDoc(workoutDoc(uid, id));
 }
