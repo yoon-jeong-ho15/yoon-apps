@@ -15,17 +15,43 @@ export function fitRect(iw: number, ih: number, fit: Fit): Rect {
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }
 
+// 사용자가 옮기고 키운 정도. dx, dy 는 판 한 변을 1 로 본 이동량, zoom 은 맞춤 크기 대비 배율.
+export type View = { dx: number; dy: number; zoom: number };
+export const VIEW0: View = { dx: 0, dy: 0, zoom: 1 };
+export const ZOOM_MIN = 0.2;
+export const ZOOM_MAX = 5;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+
+// 맞춤 자리(base)를 가운데 기준으로 zoom 배 키우고 dx, dy 만큼 옮긴 자리.
+export function placeRect(base: Rect, v: View): Rect {
+  const w = base.w * v.zoom;
+  const h = base.h * v.zoom;
+  return { x: base.x + (base.w - w) / 2 + v.dx, y: base.y + (base.h - h) / 2 + v.dy, w, h };
+}
+
+// (px, py) 지점(판 기준 0~1)이 이미지의 같은 곳을 가리키도록 유지하면서 배율을 바꿔요. 휠로 커서 위치를 중심으로 확대할 때 써요.
+export function zoomAt(base: Rect, v: View, zoom: number, px: number, py: number): View {
+  const z = clampZoom(zoom);
+  const r = placeRect(base, v);
+  const u = (px - r.x) / r.w;
+  const t = (py - r.y) / r.h;
+  const w = base.w * z;
+  const h = base.h * z;
+  const x = px - u * w;
+  const y = py - t * h;
+  return { zoom: z, dx: x - (base.x + (base.w - w) / 2), dy: y - (base.y + (base.h - h) / 2) };
+}
+
 // 이미지를 cells×cells 칸으로 줄여서 칸마다 평균 색을 돌려줘요 (RGBA, 투명도 포함).
 // 한 번에 확 줄이면 몇 픽셀만 골라 읽어 지저분해져서, 칸당 SUB×SUB 로 그린 뒤 직접 평균을 내요.
 const SUB = 8;
-export function sampleCells(img: HTMLImageElement, cells: number, fit: Fit): ImageData {
+export function sampleCells(img: HTMLImageElement, cells: number, r: Rect): ImageData {
   const n = cells * SUB;
   const big = document.createElement("canvas");
   big.width = big.height = n;
   const bc = big.getContext("2d", { willReadFrequently: true })!;
   bc.imageSmoothingEnabled = true;
   bc.imageSmoothingQuality = "high";
-  const r = fitRect(img.naturalWidth, img.naturalHeight, fit);
   bc.drawImage(img, r.x * n, r.y * n, r.w * n, r.h * n);
   const src = bc.getImageData(0, 0, n, n).data;
 
@@ -60,7 +86,7 @@ export function sampleCells(img: HTMLImageElement, cells: number, fit: Fit): Ima
 export function majorityCells(
   img: HTMLImageElement,
   cells: number,
-  fit: Fit,
+  r: Rect,
   keyOf: (r: number, g: number, b: number, a: number) => number,
 ): Int32Array {
   const n = cells * SUB;
@@ -69,7 +95,6 @@ export function majorityCells(
   const bc = big.getContext("2d", { willReadFrequently: true })!;
   bc.imageSmoothingEnabled = true;
   bc.imageSmoothingQuality = "high";
-  const r = fitRect(img.naturalWidth, img.naturalHeight, fit);
   bc.drawImage(img, r.x * n, r.y * n, r.w * n, r.h * n);
   const src = bc.getImageData(0, 0, n, n).data;
 
