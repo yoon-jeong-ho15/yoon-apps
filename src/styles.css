@@ -408,6 +408,48 @@ body.is-dragging iframe { pointer-events: none; }
   background-size: calc(100% / var(--cells, 64)) calc(100% / var(--cells, 64));
 }
 .pixel__ico { display: none; }
+/* 휴대폰 방향키와 커서 (작은 화면이나 터치 화면에서만 보여요) */
+.pixel__pad, .pixel__cursor { display: none; }
+.pixel__cursor {
+  position: absolute; pointer-events: none; z-index: 1;
+  outline: 2px solid var(--ink); box-shadow: 0 0 0 3.5px #fff;
+}
+.pixel__pad {
+  flex: none; align-items: center; justify-content: center; gap: 28px;
+  padding: 8px 10px 10px; border-top: 1.5px solid var(--ink);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
+.pixel__pad button { -webkit-tap-highlight-color: transparent; }
+.dpad {
+  display: grid; gap: 3px;
+  grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px);
+  grid-template-areas: ". up ." "left mid right" ". down .";
+}
+.dpad__btn {
+  display: grid; place-items: center; padding: 0; cursor: pointer; font-size: 14px; color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 8px; background: #fff; box-shadow: 0 2px 0 var(--ink);
+  touch-action: manipulation;
+}
+.dpad__btn:active { transform: translateY(2px); box-shadow: none; background: var(--mint); }
+.dpad__btn--up { grid-area: up; }
+.dpad__btn--left { grid-area: left; }
+.dpad__btn--right { grid-area: right; }
+.dpad__btn--down { grid-area: down; }
+.dpad__mid { grid-area: mid; border-radius: 50%; margin: 12px; background: var(--line); }
+.pixel__keys { display: flex; gap: 10px; }
+.padkey {
+  width: 64px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 0; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 50%; background: #fff; box-shadow: 0 2px 0 var(--ink);
+  touch-action: manipulation;
+}
+.padkey:active { transform: translateY(2px); box-shadow: none; background: var(--mint); }
+.padkey__swatch { width: 20px; height: 20px; border-radius: 4px; border: 1.5px solid var(--ink); }
+.padkey__icon { font-size: 18px; line-height: 20px; }
+@media (max-width: 600px), (pointer: coarse) {
+  .pixel__pad { display: flex; }
+  .pixel__cursor { display: block; }
+}
 .pixel__row { display: contents; }
 @media (max-width: 820px) {
   .pixel__palette { grid-template-columns: repeat(8, 18px); }
