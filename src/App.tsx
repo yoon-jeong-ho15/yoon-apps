@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { Video } from "./lib/youtube";
 import Window, { MENU_H, type Rect } from "./components/Window";
 import Dock from "./components/Dock";
@@ -24,13 +24,30 @@ function AppLoading({ children }: { children: ReactNode }) {
 const DOCK_H = 84;
 const GAP = 14;
 
+// 휴대폰 화면(600px 이하)에서는 독 대신 메뉴 바의 앱 목록을 써요.
+const MOBILE_QUERY = "(max-width: 600px)";
+const isMobile = () => window.matchMedia(MOBILE_QUERY).matches;
+
+function useIsMobile() {
+  const [mobile, setMobile] = useState(isMobile);
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const on = () => setMobile(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return mobile;
+}
+
 // 기본 배치를 계산할 때 쓰는 화면 정보
 type Screen = { vw: number; top: number; height: number; narrow: boolean; usable: number; ytW: number };
 
 function screen(): Screen {
   const vw = window.innerWidth;
   const top = MENU_H + GAP;
-  const height = Math.max(320, window.innerHeight - top - DOCK_H - GAP);
+  // 휴대폰에서는 독이 없어서 아래쪽까지 써요.
+  const bottom = isMobile() ? 0 : DOCK_H;
+  const height = Math.max(320, window.innerHeight - top - bottom - GAP);
   const usable = vw - GAP * 3;
   return { vw, top, height, narrow: vw < 820, usable, ytW: Math.round(usable * 0.75) };
 }
@@ -69,6 +86,8 @@ type AppDef = {
   minH?: number;
   // 로그인이 필요한 앱이면 안내 문구
   login?: string;
+  // 데스크톱 전용 앱 (휴대폰 앱 목록에 안 보여요)
+  desktopOnly?: boolean;
 };
 
 // 새 앱은 여기에 한 항목만 추가하면 독, 창, 기본 위치가 다 생겨요.
@@ -87,6 +106,7 @@ const APPS = [
         : { x: GAP, y: s.top, w: s.ytW, h: s.height },
     minW: 360,
     login: "유튜브 검색은 로그인하면 쓸 수 있어요.",
+    desktopOnly: true,
   },
   {
     id: "workout",
@@ -101,6 +121,7 @@ const APPS = [
     },
     minW: 260,
     login: "운동기록은 계정에 저장돼서 로그인이 필요해요.",
+    desktopOnly: true,
   },
   {
     id: "paint",
@@ -187,15 +208,26 @@ export default function App() {
 
   const top = order.at(-1);
   const shared: Shared = { video, setVideo };
+  const mobile = useIsMobile();
+
+  // 독 버튼과 휴대폰 앱 목록이 같이 써요.
+  const items = APPS.filter((app: AppDef) => !(mobile && app.desktopOnly)).map((app) => ({
+    id: app.id,
+    label: app.title,
+    icon: app.icon,
+    open: wins[app.id].open,
+    onClick: () => openWin(app.id),
+    onPrefetch: () => prefetch(app),
+  }));
 
   return (
     <div className="desktop">
-      <MenuBar />
+      <MenuBar apps={mobile ? items : undefined} />
       <WeatherArt />
 
       {APPS.map((app: AppDef & { id: WinId }) => {
         const win = wins[app.id];
-        if (!win.open) return null;
+        if (!win.open || (mobile && app.desktopOnly)) return null;
         const body = <AppLoading>{app.render(shared, top === app.id)}</AppLoading>;
         return (
           <Window
@@ -215,16 +247,7 @@ export default function App() {
         );
       })}
 
-      <Dock
-        items={APPS.map((app) => ({
-          id: app.id,
-          label: app.title,
-          icon: app.icon,
-          open: wins[app.id].open,
-          onClick: () => openWin(app.id),
-          onPrefetch: () => prefetch(app),
-        }))}
-      />
+      {!mobile && <Dock items={items} />}
     </div>
   );
 }
