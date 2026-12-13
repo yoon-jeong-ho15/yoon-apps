@@ -9,7 +9,7 @@ type Size = (typeof SIZES)[number];
 const EXPORT_PX = 1024; // 어느 크기든 저장할 때 1024×1024 로 또렷하게 키워요.
 // 빈 칸은 투명이에요. 화면에선 판의 흰 바탕(또는 밑그림)이 비치고, PNG 로 저장할 때만 흰색을 깔아요.
 const BG = "#ffffff";
-type Tool = "pen" | "bucket" | "picker" | "move";
+type Tool = "pen" | "eraser" | "bucket" | "picker" | "move";
 const FITS: { id: Fit; label: string; title: string }[] = [
   { id: "contain", label: "비율 유지", title: "이미지 전체가 보이게 비율을 지켜 맞춰요" },
   { id: "cover", label: "꽉 채우기", title: "비율을 지키며 판을 꽉 채워요 (넘치는 곳은 잘려요)" },
@@ -264,7 +264,7 @@ export default function PixelWindow() {
     return [x, y];
   };
 
-  // 마우스를 빨리 움직여도 칸이 비지 않게 이전 칸부터 선으로 이어 칠해요.
+  // 마우스를 빨리 움직여도 칸이 비지 않게 이전 칸부터 선으로 이어 칠해요. 지우개면 지나간 칸을 비워요.
   const paint = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const c = canvasRef.current?.getContext("2d");
     const cell = cellAt(e);
@@ -273,11 +273,15 @@ export default function PixelWindow() {
     let [x0, y0] = lastCell.current ?? cell;
     lastCell.current = cell;
     c.fillStyle = color;
+    const erase = tool === "eraser";
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
     for (;;) {
-      if (x0 >= 0 && y0 >= 0 && x0 < size && y0 < size) c.fillRect(x0, y0, 1, 1);
+      if (x0 >= 0 && y0 >= 0 && x0 < size && y0 < size) {
+        if (erase) c.clearRect(x0, y0, 1, 1);
+        else c.fillRect(x0, y0, 1, 1);
+      }
       if (x0 === x1 && y0 === y1) break;
       const e2 = 2 * err;
       if (e2 >= dy) { err += dy; x0 += sx; }
@@ -363,12 +367,30 @@ export default function PixelWindow() {
   return (
     <div className="pixel">
       <div className="pixel__bar">
-        <Swatches className="pixel__palette" colors={PALETTE} selected={color} onPick={setColor} />
+        <Swatches
+          className="pixel__palette"
+          colors={PALETTE}
+          selected={color}
+          onPick={(c) => {
+            setColor(c);
+            if (tool === "eraser") setTool("pen"); // 색을 고르면 바로 그릴 수 있게 펜으로
+          }}
+        />
         <div className="pixel__row">
           <div className="pixel__tools">
             <div className="seg" role="radiogroup" aria-label="도구">
               <button role="radio" aria-checked={tool === "pen"} className={`seg__btn ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")} aria-label="펜">
                 ✏️<span className="pixel__lbl"> 펜</span>
+              </button>
+              <button
+                role="radio"
+                aria-checked={tool === "eraser"}
+                className={`seg__btn ${tool === "eraser" ? "is-on" : ""}`}
+                onClick={() => setTool("eraser")}
+                aria-label="지우개"
+                title="지우개 · 펜처럼 그어서 지나간 칸을 지워요"
+              >
+                🧽<span className="pixel__lbl"> 지우개</span>
               </button>
               <button
                 role="radio"
@@ -518,7 +540,7 @@ export default function PixelWindow() {
           )}
           <canvas
             ref={canvasRef}
-            className={tool === "bucket" ? "is-bucket" : tool === "picker" ? "is-picker" : tool === "move" ? "is-move" : ""}
+            className={tool === "bucket" ? "is-bucket" : tool === "picker" ? "is-picker" : tool === "move" ? "is-move" : tool === "eraser" ? "is-eraser" : ""}
             width={size}
             height={size}
             onPointerDown={onDown}
