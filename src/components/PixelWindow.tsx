@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
+import ConfirmModal from "./ConfirmModal";
 import Swatches from "./Swatches";
 
 const SIZES = [16, 32, 64] as const;
@@ -38,6 +39,7 @@ export default function PixelWindow() {
   const [size, setSize] = useState<Size>(64);
   // 그림이 있는 채로 크기를 바꾸려 하면, 지워진다고 한 번 물어봐요.
   const [pendingSize, setPendingSize] = useState<Size | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const { canUndo, snapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
 
   // 크기가 바뀌면 (처음 열 때도) 흰 캔버스로 새로 시작해요. 예전 크기의 되돌리기 기록은 맞지 않아 비워요.
@@ -146,37 +148,19 @@ export default function PixelWindow() {
               🪣 채우기
             </button>
           </div>
-          {pendingSize ? (
-            <div className="pixel__confirm" role="alert">
-              <span>{pendingSize}×{pendingSize}로 바꾸면 지금 그림이 지워져요.</span>
-              <button
-                className="btn btn--icon btn--primary"
-                onClick={() => {
-                  setSize(pendingSize);
-                  setPendingSize(null);
-                }}
-              >
-                바꾸기
+          <div className="seg" role="radiogroup" aria-label="캔버스 크기">
+            {SIZES.map((s) => (
+              <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)}>
+                {s}×{s}
               </button>
-              <button className="btn btn--icon" onClick={() => setPendingSize(null)}>
-                취소
-              </button>
-            </div>
-          ) : (
-            <div className="seg" role="radiogroup" aria-label="캔버스 크기">
-              {SIZES.map((s) => (
-                <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)}>
-                  {s}×{s}
-                </button>
-              ))}
-            </div>
-          )}
+            ))}
+          </div>
         </div>
         <div className="pixel__actions">
           <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
             ↶ 되돌리기
           </button>
-          <button className="btn btn--icon" onClick={() => clear(BG)}>
+          <button className="btn btn--icon" onClick={() => setConfirmClear(true)}>
             전부 지우기
           </button>
           <button className="btn btn--primary btn--icon" onClick={save}>
@@ -200,6 +184,36 @@ export default function PixelWindow() {
           <div className="pixel__grid" aria-hidden />
         </div>
       </div>
+      {pendingSize && (
+        <ConfirmModal
+          title="캔버스 크기 바꾸기"
+          confirmLabel="지우고 바꾸기"
+          onConfirm={() => {
+            setSize(pendingSize);
+            setPendingSize(null);
+          }}
+          onCancel={() => setPendingSize(null)}
+        >
+          <p>
+            <b>{pendingSize}×{pendingSize}</b>로 바꾸면 지금 그림이 지워져요.
+          </p>
+          <p className="modal__hint">필요하면 먼저 PNG로 저장해 두세요.</p>
+        </ConfirmModal>
+      )}
+      {confirmClear && (
+        <ConfirmModal
+          title="전부 지우기"
+          confirmLabel="지우기"
+          onConfirm={() => {
+            clear(BG);
+            setConfirmClear(false);
+          }}
+          onCancel={() => setConfirmClear(false)}
+        >
+          <p>그림을 전부 지울까요?</p>
+          <p className="modal__hint">지운 뒤에도 ↶ 되돌리기로 되살릴 수 있어요.</p>
+        </ConfirmModal>
+      )}
     </div>
   );
 }

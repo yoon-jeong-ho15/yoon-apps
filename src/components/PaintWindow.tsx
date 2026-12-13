@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
+import ConfirmModal from "./ConfirmModal";
 import Swatches from "./Swatches";
 
 const COLORS = ["#1d1d1f", "#ffffff", "#e2725b", "#f2c14e", "#7fb685", "#5b8def", "#a77bd6", "#8a6a4f"];
@@ -32,6 +33,7 @@ export default function PaintWindow() {
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(SIZES[1]);
   const { canUndo, snapshot: takeSnapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const ctx = () => canvasRef.current?.getContext("2d") ?? null;
 
@@ -209,7 +211,7 @@ export default function PaintWindow() {
           <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
             ↶ 되돌리기
           </button>
-          <button className="btn btn--icon" onClick={() => clear(BG)}>
+          <button className="btn btn--icon" onClick={() => setConfirmClear(true)}>
             전체 지우기
           </button>
           <button className="btn btn--icon btn--primary" onClick={save}>
@@ -229,6 +231,20 @@ export default function PaintWindow() {
           onLostPointerCapture={onUp}
         />
       </div>
+      {confirmClear && (
+        <ConfirmModal
+          title="전체 지우기"
+          confirmLabel="지우기"
+          onConfirm={() => {
+            clear(BG);
+            setConfirmClear(false);
+          }}
+          onCancel={() => setConfirmClear(false)}
+        >
+          <p>그림을 전부 지울까요?</p>
+          <p className="modal__hint">지운 뒤에도 ↶ 되돌리기로 되살릴 수 있어요.</p>
+        </ConfirmModal>
+      )}
     </div>
   );
 }
