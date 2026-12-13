@@ -211,14 +211,19 @@ export default function App() {
   const mobile = useIsMobile();
 
   // 독 버튼과 휴대폰 앱 목록이 같이 써요.
-  const items = APPS.filter((app: AppDef) => !(mobile && app.desktopOnly)).map((app) => ({
-    id: app.id,
-    label: app.title,
-    icon: app.icon,
-    open: wins[app.id].open,
-    onClick: () => openWin(app.id),
-    onPrefetch: () => prefetch(app),
-  }));
+  // 휴대폰에서 데스크톱 전용 앱은 목록에 보이지만 열 수 없고 안내 문구가 붙어요.
+  const items = APPS.map((app: AppDef & { id: WinId }) => {
+    const blocked = mobile && !!app.desktopOnly;
+    return {
+      id: app.id,
+      label: app.title,
+      icon: app.icon,
+      open: wins[app.id].open,
+      onClick: () => openWin(app.id),
+      onPrefetch: blocked ? undefined : () => prefetch(app),
+      unavailable: blocked ? "데스크톱에서만 사용 가능" : undefined,
+    };
+  });
 
   return (
     <div className="desktop">
