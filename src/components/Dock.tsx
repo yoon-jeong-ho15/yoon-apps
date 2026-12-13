@@ -5,6 +5,8 @@ export type DockItem = {
   open: boolean;
   onClick: () => void;
   onPrefetch?: () => void;
+  // 이 기기에서 못 여는 앱이면 이유 (휴대폰의 데스크톱 전용 앱)
+  unavailable?: string;
 };
 
 export default function Dock({ items }: { items: DockItem[] }) {

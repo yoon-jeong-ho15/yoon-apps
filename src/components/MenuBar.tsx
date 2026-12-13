@@ -35,22 +35,30 @@ function AppMenu({ apps }: { apps: DockItem[] }) {
         <span className="appmenu__caret" aria-hidden>▾</span> 앱
       </button>
       <nav id="appmenu-list" className={`appmenu__list ${open ? "is-open" : ""}`} aria-label="앱" inert={!open}>
-        {apps.map((item) => (
-          <button
-            key={item.id}
-            className={`appmenu__item ${item.open ? "is-open" : ""}`}
-            onClick={() => {
-              item.onClick();
-              setOpen(false);
-            }}
-            onFocus={item.onPrefetch}
-            onPointerEnter={item.onPrefetch}
-          >
-            <span className="appmenu__icon" aria-hidden>{item.icon}</span>
-            <span className="appmenu__label">{item.label}</span>
-            {item.open && <span className="appmenu__dot" aria-label="열림" />}
-          </button>
-        ))}
+        {apps.map((item) =>
+          item.unavailable ? (
+            <div key={item.id} className="appmenu__item is-unavailable" aria-disabled="true">
+              <span className="appmenu__icon" aria-hidden>{item.icon}</span>
+              <span className="appmenu__label">{item.label}</span>
+              <span className="appmenu__note">{item.unavailable}</span>
+            </div>
+          ) : (
+            <button
+              key={item.id}
+              className={`appmenu__item ${item.open ? "is-open" : ""}`}
+              onClick={() => {
+                item.onClick();
+                setOpen(false);
+              }}
+              onFocus={item.onPrefetch}
+              onPointerEnter={item.onPrefetch}
+            >
+              <span className="appmenu__icon" aria-hidden>{item.icon}</span>
+              <span className="appmenu__label">{item.label}</span>
+              {item.open && <span className="appmenu__dot" aria-label="열림" />}
+            </button>
+          ),
+        )}
       </nav>
     </div>
   );

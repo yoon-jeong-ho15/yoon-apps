@@ -263,6 +263,13 @@ body.is-dragging iframe { pointer-events: none; }
 .appmenu__item:active { background: var(--mint); }
 .appmenu__icon { font-size: 22px; line-height: 1; }
 .appmenu__label { flex: 1; }
+.appmenu__item.is-unavailable { cursor: default; }
+.appmenu__item.is-unavailable .appmenu__icon { filter: grayscale(1); opacity: 0.5; }
+.appmenu__item.is-unavailable .appmenu__label { color: var(--muted); }
+.appmenu__note {
+  flex: none; padding: 2px 8px; font-size: 11px; font-weight: 600; color: var(--muted);
+  border: 1px dashed var(--muted); border-radius: 4px; white-space: nowrap;
+}
 .appmenu__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .appmenu__list, .appmenu__caret { transition: none; }
