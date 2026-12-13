@@ -29,13 +29,18 @@ export function useCanvasHistory(canvasRef: RefObject<HTMLCanvasElement | null>,
     setCanUndo(stack.current.length > 0);
   }, [canvasRef]);
 
+  // bg 를 안 주면 투명하게 비워요 (픽셀아트는 빈 칸이 투명이라 밑그림이 비쳐요).
   const clear = useCallback(
-    (bg: string) => {
+    (bg?: string) => {
       const ctx = context(canvasRef);
       if (!ctx) return;
       snapshot();
-      ctx.c.fillStyle = bg;
-      ctx.c.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      if (bg) {
+        ctx.c.fillStyle = bg;
+        ctx.c.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      } else {
+        ctx.c.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      }
     },
     [canvasRef, snapshot],
   );
@@ -50,14 +55,19 @@ export function useCanvasHistory(canvasRef: RefObject<HTMLCanvasElement | null>,
 }
 
 // 캔버스를 "이름-2026-12-12-16-00-00.png" 로 내려받아요. scale 을 주면 픽셀 그대로 키워서 저장해요.
-export function downloadCanvasPng(canvas: HTMLCanvasElement, name: string, scale = 1) {
+// bg 를 주면 투명한 칸을 그 색으로 깔고 저장해요.
+export function downloadCanvasPng(canvas: HTMLCanvasElement, name: string, scale = 1, bg?: string) {
   let src = canvas;
-  if (scale !== 1) {
+  if (scale !== 1 || bg) {
     src = document.createElement("canvas");
     src.width = canvas.width * scale;
     src.height = canvas.height * scale;
     const c = src.getContext("2d")!;
     c.imageSmoothingEnabled = false;
+    if (bg) {
+      c.fillStyle = bg;
+      c.fillRect(0, 0, src.width, src.height);
+    }
     c.drawImage(canvas, 0, 0, src.width, src.height);
   }
   const a = document.createElement("a");
@@ -85,7 +95,7 @@ export function floodFill(
   y: number,
   color: string,
   tolerance = 0,
-  keyOf?: (r: number, g: number, b: number) => number,
+  keyOf?: (r: number, g: number, b: number, a: number) => number,
 ) {
   const { width: w, height: h } = c.canvas;
   x = Math.floor(x);
@@ -98,10 +108,10 @@ export function floodFill(
   const [fr, fg, fb] = parseHex(color);
   let matches: (i: number) => boolean;
   if (keyOf) {
-    const target = keyOf(tr, tg, tb);
-    if (target === keyOf(fr, fg, fb)) return false;
+    const target = keyOf(tr, tg, tb, ta);
+    if (target === keyOf(fr, fg, fb, 255)) return false;
     const keys = new Int32Array(w * h);
-    for (let p = 0; p < w * h; p++) keys[p] = keyOf(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]);
+    for (let p = 0; p < w * h; p++) keys[p] = keyOf(d[p * 4], d[p * 4 + 1], d[p * 4 + 2], d[p * 4 + 3]);
     matches = (i: number) => keys[i >> 2] === target;
   } else {
     if (Math.abs(tr - fr) <= 2 && Math.abs(tg - fg) <= 2 && Math.abs(tb - fb) <= 2 && ta === 255) return false;
