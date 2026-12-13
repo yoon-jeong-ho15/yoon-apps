@@ -281,55 +281,62 @@ export default function PixelWindow() {
     <div className="pixel">
       <div className="pixel__bar">
         <Swatches className="pixel__palette" colors={PALETTE} selected={color} onPick={setColor} />
-        <div className="pixel__tools">
-          <div className="seg" role="radiogroup" aria-label="도구">
-            <button role="radio" aria-checked={tool === "pen"} className={`seg__btn ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")}>
-              ✏️ 펜
-            </button>
-            <button
-              role="radio"
-              aria-checked={tool === "bucket"}
-              className={`seg__btn ${tool === "bucket" ? "is-on" : ""}`}
-              onClick={() => setTool("bucket")}
-              title="페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요"
-            >
-              🪣 채우기
-            </button>
-            <button
-              role="radio"
-              aria-checked={tool === "picker"}
-              className={`seg__btn ${tool === "picker" ? "is-on" : ""}`}
-              onClick={() => setTool("picker")}
-              disabled={!trace}
-              title={trace ? "스포이드 · 누른 칸의 밑그림 색과 가장 가까운 색을 골라요" : "밑그림을 불러오면 쓸 수 있어요"}
-            >
-              💧 스포이드
-            </button>
-          </div>
-          <div className="seg" role="radiogroup" aria-label="캔버스 크기">
-            {SIZES.map((s) => (
-              <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)}>
-                {s}×{s}
+        <div className="pixel__row">
+          <div className="pixel__tools">
+            <div className="seg" role="radiogroup" aria-label="도구">
+              <button role="radio" aria-checked={tool === "pen"} className={`seg__btn ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")} aria-label="펜">
+                ✏️<span className="pixel__lbl"> 펜</span>
               </button>
-            ))}
+              <button
+                role="radio"
+                aria-checked={tool === "bucket"}
+                className={`seg__btn ${tool === "bucket" ? "is-on" : ""}`}
+                onClick={() => setTool("bucket")}
+                aria-label="채우기"
+                title="페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요"
+              >
+                🪣<span className="pixel__lbl"> 채우기</span>
+              </button>
+              <button
+                role="radio"
+                aria-checked={tool === "picker"}
+                className={`seg__btn ${tool === "picker" ? "is-on" : ""}`}
+                onClick={() => setTool("picker")}
+                aria-label="스포이드"
+                disabled={!trace}
+                title={trace ? "스포이드 · 누른 칸의 밑그림 색과 가장 가까운 색을 골라요" : "밑그림을 불러오면 쓸 수 있어요"}
+              >
+                💧<span className="pixel__lbl"> 스포이드</span>
+              </button>
+            </div>
+            <div className="seg" role="radiogroup" aria-label="캔버스 크기">
+              {SIZES.map((s) => (
+                <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)} aria-label={`${s}×${s}`}>
+                  {s}<span className="pixel__lbl">×{s}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="pixel__actions">
-          <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
-            ↶ 되돌리기
-          </button>
-          <button className="btn btn--icon" onClick={() => setConfirmClear(true)}>
-            전부 지우기
-          </button>
-          <button className="btn btn--primary btn--icon" onClick={save}>
-            PNG 저장
-          </button>
+          <div className="pixel__actions">
+            <button className="btn btn--icon" onClick={undo} disabled={!canUndo} aria-label="되돌리기" title="되돌리기">
+              ↶<span className="pixel__lbl"> 되돌리기</span>
+            </button>
+            <button className="btn btn--icon" onClick={() => setConfirmClear(true)} aria-label="전부 지우기" title="전부 지우기">
+              <span className="pixel__ico">🗑</span>
+              <span className="pixel__lbl">전부 지우기</span>
+            </button>
+            <button className="btn btn--primary btn--icon" onClick={save} aria-label="PNG 저장" title="PNG 저장">
+              <span className="pixel__ico">💾</span>
+              <span className="pixel__lbl">PNG 저장</span>
+            </button>
+          </div>
         </div>
       </div>
       <div className="pixel__trace">
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
-        <button className="btn btn--icon" onClick={() => fileRef.current?.click()} title="이미지를 반투명하게 깔고 그 위에 따라 찍어요. 다시 누르면 다른 이미지로 바꿔요. 판에 끌어다 놓아도 돼요.">
-          🖼 {trace ? "밑그림" : "밑그림 불러오기"}
+        <button className="btn btn--icon" onClick={() => fileRef.current?.click()} aria-label="밑그림 불러오기" title="이미지를 반투명하게 깔고 그 위에 따라 찍어요. 다시 누르면 다른 이미지로 바꿔요. 판에 끌어다 놓아도 돼요.">
+          🖼<span className="pixel__lbl"> {trace ? "밑그림" : "밑그림 불러오기"}</span>
+          {!trace && <span className="pixel__ico"> 밑그림</span>}
         </button>
         {trace ? (
           <>
@@ -365,6 +372,7 @@ export default function PixelWindow() {
             <button
               className={`btn btn--icon ${tool === "move" ? "is-on" : ""}`}
               aria-pressed={tool === "move"}
+              aria-label="밑그림 옮기기"
               onClick={() => {
                 if (tool === "move") return setTool("pen");
                 setTool("move");
@@ -372,7 +380,7 @@ export default function PixelWindow() {
               }}
               title="밑그림 옮기기 · 판을 끌어서 옮기고, 휠로 확대·축소해요. 다시 누르면 펜으로 돌아가요."
             >
-              ✋ 옮기기
+              ✋<span className="pixel__lbl"> 옮기기</span>
             </button>
             <label className="pixel__opacity" title="밑그림 크기 · ✋ 옮기기 도구에선 휠로도 바꿀 수 있어요">
               🔍
@@ -396,8 +404,8 @@ export default function PixelWindow() {
             >
               ↺
             </button>
-            <button className="btn btn--icon" onClick={askConvert} title="밑그림을 지금 칸 수에 맞춰 한 번에 픽셀로 바꿔요">
-              🪄 자동 변환
+            <button className="btn btn--icon" onClick={askConvert} aria-label="자동 변환" title="밑그림을 지금 칸 수에 맞춰 한 번에 픽셀로 바꿔요">
+              🪄<span className="pixel__lbl"> 자동 변환</span>
             </button>
             <button className="btn btn--icon" onClick={removeTrace} title="밑그림 빼기 (그린 그림은 그대로예요)" aria-label="밑그림 빼기">
               ✕
