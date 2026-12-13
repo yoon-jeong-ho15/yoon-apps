@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { COLS, ROWS, makeLayout } from "../lib/bricks";
 
-// 게임 판은 480×360 크기로 계산하고, 창 크기에 맞춰 늘리거나 줄여서 그려요.
-const W = 480;
-const H = 360;
+// 게임 판은 휴대폰 화면처럼 세로로 긴 360×600(3:5) 크기로 계산하고, 창 크기에 맞춰 늘리거나 줄여서 그려요.
+const W = 360;
+const H = 600;
 const SCALE = 2; // 화면에 또렷하게 보이도록 2배로 그려요.
 const MARGIN = 12;
 const TOP = 34;
 const GAP = 2;
 const BW = (W - MARGIN * 2 - GAP * (COLS - 1)) / COLS;
-const BH = 13;
-const PADDLE_W = 76;
+const BH = 14;
+const PADDLE_W = 68;
 const PADDLE_H = 8;
-const PADDLE_Y = H - 26;
-const PADDLE_SPEED = 440; // 키보드로 움직일 때 (초당)
+const PADDLE_Y = H - 34;
+const PADDLE_SPEED = 380; // 키보드로 움직일 때 (초당)
 const BALL_R = 4.5;
 const LIVES = 3;
 const STEP = 1 / 240; // 공이 벽돌을 뚫고 지나가지 않게 잘게 나눠 계산해요.
@@ -41,7 +41,7 @@ type Game = {
   status: Status;
 };
 
-const speedFor = (stage: number) => Math.min(250 + stage * 22, 470);
+const speedFor = (stage: number) => Math.min(280 + stage * 24, 520);
 
 function buildStage(stage: number) {
   const layout = makeLayout(stage);
@@ -147,7 +147,7 @@ function nextStage(g: Game) {
   g.status = "ready";
 }
 
-function draw(ctx: CanvasRenderingContext2D, g: Game, hatch: CanvasPattern | null) {
+function draw(ctx: CanvasRenderingContext2D, g: Game, hatch: CanvasPattern | null, touch: boolean) {
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
@@ -181,16 +181,18 @@ function draw(ctx: CanvasRenderingContext2D, g: Game, hatch: CanvasPattern | nul
   ctx.stroke();
 
   // 안내 문구
+  // 터치 화면에서는 "탭", 마우스·키보드에서는 "클릭하거나 스페이스"로 안내해요.
+  const how = touch ? "탭해서" : "클릭하거나 스페이스로";
   const msg: Record<Status, [string, string] | null> = {
-    ready: [`스테이지 ${g.stage} · ${g.shape}`, "클릭하거나 스페이스로 시작"],
+    ready: [`스테이지 ${g.stage} · ${g.shape}`, `${how} 시작`],
     play: null,
-    paused: ["일시정지", "클릭하거나 스페이스로 계속"],
-    clear: ["스테이지 클리어!", "클릭하거나 스페이스로 다음 판"],
-    over: [`게임 끝 · ${g.score}점`, "클릭하거나 스페이스로 새 게임"],
+    paused: ["일시정지", `${how} 계속`],
+    clear: ["스테이지 클리어!", `${how} 다음 판`],
+    over: [`게임 끝 · ${g.score}점`, `${how} 새 게임`],
   };
   const m = msg[g.status];
   if (m) {
-    const bw = 230, bh = 54, x = (W - bw) / 2, y = H / 2 + 22;
+    const bw = 240, bh = 54, x = (W - bw) / 2, y = H / 2 + 22;
     ctx.fillStyle = PAPER;
     ctx.strokeStyle = INK;
     ctx.beginPath();
@@ -236,6 +238,12 @@ export default function BrickWindow({ active }: { active: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game>(newGame());
   const keys = useRef({ left: false, right: false });
+  // 마지막으로 쓴 입력이 손가락이면 안내 문구를 터치용으로 바꿔요.
+  const [touch, setTouch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
+  const touchRef = useRef(touch);
+  touchRef.current = touch;
+  // 손가락으로 끌 때는 판이 손가락 밑에 가려지지 않게, 움직인 만큼만 따라와요.
+  const drag = useRef<{ id: number; x: number; px: number } | null>(null);
   const [hud, setHud] = useState<Hud>(() => hudOf(game.current));
   const [best, setBest] = useState(() => Number(localStorage.getItem(BEST_KEY)) || 0);
 
@@ -346,7 +354,7 @@ export default function BrickWindow({ active }: { active: boolean }) {
         }
         if (changed) sync();
       } else acc = 0;
-      draw(ctx, g, hatch);
+      draw(ctx, g, hatch, touchRef.current);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -354,11 +362,21 @@ export default function BrickWindow({ active }: { active: boolean }) {
   }, [sync]);
 
   // 마우스: 판 위에서 움직이면 판이 따라와요.
+  // 손가락: 화면 어디든 대고 끌면, 끈 만큼 판이 옆으로 움직여요.
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const g = game.current;
     if (g.status !== "ready" && g.status !== "play") return;
     const r = e.currentTarget.getBoundingClientRect();
-    g.px = clamp(((e.clientX - r.left) / r.width) * W, PADDLE_W / 2, W - PADDLE_W / 2);
+    const toGame = W / r.width;
+    let x: number;
+    if (e.pointerType === "mouse") x = (e.clientX - r.left) * toGame;
+    else if (drag.current && drag.current.id === e.pointerId)
+      x = drag.current.px + (e.clientX - drag.current.x) * toGame;
+    else return;
+    g.px = clamp(x, PADDLE_W / 2, W - PADDLE_W / 2);
+  };
+  const endDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (drag.current?.id === e.pointerId) drag.current = null;
   };
 
   return (
@@ -396,14 +414,23 @@ export default function BrickWindow({ active }: { active: boolean }) {
           onPointerMove={onMove}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
-            onMove(e);
+            const isTouch = e.pointerType !== "mouse";
+            if (isTouch !== touch) setTouch(isTouch);
+            if (isTouch) {
+              drag.current = { id: e.pointerId, x: e.clientX, px: game.current.px };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } else onMove(e);
             // 하는 중에 누르는 건 무시해요 (실수로 멈추지 않게). 멈춤은 스페이스·P·버튼으로.
             if (game.current.status !== "play") primary();
           }}
-          aria-label="벽돌깨기 판. 마우스나 왼쪽·오른쪽 화살표로 판을 움직이고, 클릭이나 스페이스로 시작해요."
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          aria-label="벽돌깨기 판. 마우스·손가락으로 끌거나 왼쪽·오른쪽 화살표로 판을 움직이고, 클릭·탭이나 스페이스로 시작해요."
         />
       </div>
-      <p className="bricks__help">마우스 / ← → 이동 · 클릭 / 스페이스 시작·일시정지</p>
+      <p className="bricks__help">
+        {touch ? "손가락으로 끌어서 이동 · 탭해서 시작" : "마우스 / ← → 이동 · 클릭 / 스페이스 시작·일시정지"}
+      </p>
     </div>
   );
 }

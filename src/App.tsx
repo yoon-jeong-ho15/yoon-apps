@@ -158,14 +158,14 @@ const APPS = [
     icon: "🧱",
     load: bricks.load,
     render: (_shared, active) => <bricks.C active={active} />,
-    // 4:3 판이 잘 보이게 가운데에 띄워요.
+    // 세로로 긴 3:5 판이 잘 보이게, 휴대폰에선 화면 전체를, 데스크탑에선 세로로 긴 창을 가운데에 띄워요.
     rect: (s) => {
-      if (s.narrow) return { x: GAP, y: s.top, w: s.vw - GAP * 2, h: Math.min(s.height, Math.round(s.vw * 0.85)) };
-      const h = Math.min(620, s.height);
-      return centered(s, Math.min(s.vw - GAP * 2, Math.round((h - 70) * (4 / 3)) + 24), h);
+      if (s.narrow) return { x: GAP, y: s.top, w: s.vw - GAP * 2, h: s.height };
+      const h = Math.min(820, s.height);
+      return centered(s, Math.min(s.vw - GAP * 2, Math.max(400, Math.round((h - 110) * (3 / 5)) + 22)), h);
     },
-    minW: 340,
-    minH: 320,
+    minW: 300,
+    minH: 420,
   },
 ] as const satisfies readonly AppDef[];
 
