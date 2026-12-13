@@ -92,6 +92,11 @@ export default function PixelWindow() {
   const [view, setView] = useState<View>(VIEW0);
   const boardRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number; w: number; h: number; v: View } | null>(null);
+  // 옮기기 도구에서 판에 닿아 있는 손가락들. 두 개면 오므리고 벌려서 확대·축소해요.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number; v: View } | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const baseRect = trace ? fitRect(trace.naturalWidth, trace.naturalHeight, fit) : null;
   const traceRect = baseRect ? placeRect(baseRect, view) : null;
   const setFit = (f: Fit) => {
@@ -311,15 +316,69 @@ export default function PixelWindow() {
   const zoomTo = (zoom: number) => {
     if (baseRect) setView((v) => zoomAt(baseRect, v, zoom, 0.5, 0.5));
   };
+  const zoomBy = (factor: number) => {
+    if (baseRect) setView((v) => zoomAt(baseRect, v, v.zoom * factor, 0.5, 0.5));
+  };
 
-  const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0) return;
-    if (tool === "move") {
+  // 손가락 수가 바뀔 때마다 지금 자리에서 끌기(1개)나 오므리기(2개)를 새로 시작해요.
+  const beginGesture = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const pts = [...pointers.current.values()];
+    const v = viewRef.current;
+    if (pts.length >= 2) {
+      const [a, b] = pts;
+      pinch.current = {
+        d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        mx: ((a.x + b.x) / 2 - rect.left) / rect.width,
+        my: ((a.y + b.y) / 2 - rect.top) / rect.height,
+        v,
+      };
+      dragStart.current = null;
+    } else if (pts.length === 1) {
+      pinch.current = null;
+      dragStart.current = { x: pts[0].x, y: pts[0].y, w: rect.width, h: rect.height, v };
+    } else {
+      pinch.current = null;
+      dragStart.current = null;
+    }
+  };
+
+  const moveGesture = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = pinch.current;
+    if (p && pointers.current.size >= 2 && trace) {
       const rect = e.currentTarget.getBoundingClientRect();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      dragStart.current = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, v: view };
+      const [a, b] = [...pointers.current.values()];
+      const ratio = Math.hypot(a.x - b.x, a.y - b.y) / p.d;
+      const mx = ((a.x + b.x) / 2 - rect.left) / rect.width;
+      const my = ((a.y + b.y) / 2 - rect.top) / rect.height;
+      const base = fitRect(trace.naturalWidth, trace.naturalHeight, fit);
+      const z = zoomAt(base, p.v, p.v.zoom * ratio, p.mx, p.my);
+      setView({ ...z, dx: z.dx + (mx - p.mx), dy: z.dy + (my - p.my) });
       return;
     }
+    const d = dragStart.current;
+    if (d) setView({ ...d.v, dx: d.v.dx + (e.clientX - d.x) / d.w, dy: d.v.dy + (e.clientY - d.y) / d.h });
+  };
+
+  const endGesture = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (pointers.current.delete(e.pointerId)) beginGesture(e.currentTarget);
+  };
+
+  const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (tool === "move") {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* 무시 */
+      }
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      beginGesture(e.currentTarget);
+      return;
+    }
+    if (e.button !== 0) return;
     if (tool === "picker") {
       const cell = cellAt(e);
       if (cell) pickFromTrace(cell[0], cell[1]);
@@ -341,12 +400,13 @@ export default function PixelWindow() {
   };
 
   const onMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const d = dragStart.current;
-    if (d) {
-      setView({ ...d.v, dx: d.v.dx + (e.clientX - d.x) / d.w, dy: d.v.dy + (e.clientY - d.y) / d.h });
-      return;
-    }
+    if (tool === "move") return moveGesture(e);
     if (painting.current) paint(e);
+  };
+
+  const onUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (tool === "move") return endGesture(e);
+    stop();
   };
 
   const stop = () => {
@@ -355,6 +415,8 @@ export default function PixelWindow() {
       const [x, y] = lastCell.current;
       if (x >= 0 && y >= 0 && x < size && y < size) setCursor([x, y]);
     }
+    pointers.current.clear();
+    pinch.current = null;
     dragStart.current = null;
     painting.current = false;
     lastCell.current = null;
@@ -365,7 +427,7 @@ export default function PixelWindow() {
   };
 
   return (
-    <div className="pixel">
+    <div className={`pixel ${tool === "move" ? "is-moving" : ""}`}>
       <div className="pixel__bar">
         <Swatches
           className="pixel__palette"
@@ -483,12 +545,14 @@ export default function PixelWindow() {
                 setTool("move");
                 setTraceShown(true);
               }}
-              title="밑그림 옮기기 · 판을 끌어서 옮기고, 휠로 확대·축소해요. 다시 누르면 펜으로 돌아가요."
+              title="밑그림 옮기기 · 판을 끌어서 옮기고, 휠이나 두 손가락으로 확대·축소해요. 다시 누르면 펜으로 돌아가요."
             >
               ✋<span className="pixel__lbl"> 옮기기</span>
             </button>
-            <label className="pixel__opacity" title="밑그림 크기 · ✋ 옮기기 도구에선 휠로도 바꿀 수 있어요">
-              🔍
+            <div className="pixel__opacity pixel__zoom" title="밑그림 크기 · ✋ 옮기기 도구에선 휠이나 두 손가락으로도 바꿀 수 있어요">
+              <button className="pixel__step" onClick={() => zoomBy(1 / 1.05)} disabled={view.zoom <= ZOOM_MIN + 1e-6} aria-label="밑그림 작게">
+                −
+              </button>
               <input
                 type="range"
                 min={Math.log(ZOOM_MIN)}
@@ -498,17 +562,20 @@ export default function PixelWindow() {
                 onChange={(e) => zoomTo(Math.exp(Number(e.target.value)))}
                 aria-label="밑그림 크기"
               />
+              <button className="pixel__step" onClick={() => zoomBy(1.05)} disabled={view.zoom >= ZOOM_MAX - 1e-6} aria-label="밑그림 크게">
+                ＋
+              </button>
               <span className="pixel__num">{Math.round(view.zoom * 100)}%</span>
-            </label>
-            <button
-              className="btn btn--icon"
-              onClick={() => setView(VIEW0)}
-              disabled={view === VIEW0}
-              title="밑그림 위치와 크기를 처음대로"
-              aria-label="밑그림 위치·크기 되돌리기"
-            >
-              ↺
-            </button>
+              <button
+                className="btn btn--icon"
+                onClick={() => setView(VIEW0)}
+                disabled={view === VIEW0}
+                title="밑그림 위치와 크기를 처음대로"
+                aria-label="밑그림 위치·크기 되돌리기"
+              >
+                ↺
+              </button>
+            </div>
             <button className="btn btn--icon" onClick={askConvert} aria-label="자동 변환" title="밑그림을 지금 칸 수에 맞춰 한 번에 픽셀로 바꿔요">
               🪄<span className="pixel__lbl"> 자동 변환</span>
             </button>
@@ -545,9 +612,9 @@ export default function PixelWindow() {
             height={size}
             onPointerDown={onDown}
             onPointerMove={onMove}
-            onPointerUp={stop}
-            onPointerCancel={stop}
-            onLostPointerCapture={stop}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onLostPointerCapture={onUp}
           />
           <div className="pixel__grid" aria-hidden />
           <div
