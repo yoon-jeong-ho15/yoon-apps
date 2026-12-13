@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
+import { fitRect, loadImageFile, majorityCells, sampleCells, type Fit } from "../lib/trace";
 import ConfirmModal from "./ConfirmModal";
 import Swatches from "./Swatches";
 
 const SIZES = [16, 32, 64] as const;
 type Size = (typeof SIZES)[number];
 const EXPORT_PX = 1024; // 어느 크기든 저장할 때 1024×1024 로 또렷하게 키워요.
+// 빈 칸은 투명이에요. 화면에선 판의 흰 바탕(또는 밑그림)이 비치고, PNG 로 저장할 때만 흰색을 깔아요.
 const BG = "#ffffff";
-type Tool = "pen" | "bucket";
+type Tool = "pen" | "bucket" | "picker";
+const FITS: { id: Fit; label: string; title: string }[] = [
+  { id: "contain", label: "비율 유지", title: "이미지 전체가 보이게 비율을 지켜 맞춰요" },
+  { id: "cover", label: "꽉 채우기", title: "비율을 지키며 판을 꽉 채워요 (넘치는 곳은 잘려요)" },
+  { id: "stretch", label: "늘리기", title: "판 크기에 맞게 늘려요" },
+];
 
 // 이 앱용으로 고른 32색: 무채색 7 + 빨강·갈색·주황 9 + 노랑·초록 6 + 파랑·남색 6 + 보라·분홍·살구 4
 const PALETTE = [
@@ -20,7 +27,9 @@ const MAX_UNDO = 50;
 
 // 채우기에서 칸 색을 "가장 가까운 팔레트 색"으로 읽어요. 브라우저가 읽은 색을 살짝 흔들어도 같은 색으로 봐요.
 const PALETTE_RGB = PALETTE.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
-const nearestPalette = (r: number, g: number, b: number) => {
+// 투명한 칸은 -1 로 따로 묶어요.
+const nearestPalette = (r: number, g: number, b: number, a = 255) => {
+  if (a < 128) return -1;
   let best = 0, bestD = Infinity;
   for (let k = 0; k < PALETTE_RGB.length; k++) {
     const [pr, pg, pb] = PALETTE_RGB[k];
@@ -42,12 +51,26 @@ export default function PixelWindow() {
   const [confirmClear, setConfirmClear] = useState(false);
   const { canUndo, snapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
 
-  // 크기가 바뀌면 (처음 열 때도) 흰 캔버스로 새로 시작해요. 예전 크기의 되돌리기 기록은 맞지 않아 비워요.
+  // 밑그림: 화면에만 반투명하게 깔리고, 저장·지우기에는 들어가지 않아요.
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [trace, setTrace] = useState<HTMLImageElement | null>(null);
+  const [traceShown, setTraceShown] = useState(true);
+  const [traceOpacity, setTraceOpacity] = useState(40);
+  const [fit, setFit] = useState<Fit>("contain");
+  const [traceError, setTraceError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const [confirmConvert, setConfirmConvert] = useState(false);
+
+  // 창을 닫거나 다른 이미지로 바꾸면 이전 이미지 URL 을 풀어 줘요.
+  useEffect(() => () => {
+    if (trace) URL.revokeObjectURL(trace.src);
+  }, [trace]);
+
+  // 크기가 바뀌면 (처음 열 때도) 빈 캔버스로 새로 시작해요. 예전 크기의 되돌리기 기록은 맞지 않아 비워요.
   useEffect(() => {
     const c = canvasRef.current?.getContext("2d");
     if (!c) return;
-    c.fillStyle = BG;
-    c.fillRect(0, 0, size, size);
+    c.clearRect(0, 0, size, size);
     reset();
   }, [size, reset]);
 
@@ -55,8 +78,80 @@ export default function PixelWindow() {
     const c = canvasRef.current?.getContext("2d");
     if (!c) return true;
     const d = c.getImageData(0, 0, size, size).data;
-    for (let i = 0; i < d.length; i++) if (d[i] !== 255) return false;
+    for (let i = 3; i < d.length; i += 4) if (d[i] !== 0) return false;
     return true;
+  };
+
+  const openTrace = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const img = await loadImageFile(file);
+      setTrace(img);
+      setTraceShown(true);
+      setTraceError("");
+    } catch (err) {
+      setTraceError(err instanceof Error ? err.message : "이미지를 읽지 못했어요");
+    }
+  };
+
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
+    void openTrace(e.target.files?.[0]);
+    e.target.value = ""; // 같은 파일을 다시 골라도 불러오게
+  };
+
+  const removeTrace = () => {
+    setTrace(null);
+    if (tool === "picker") setTool("pen");
+  };
+
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragOver(true);
+  };
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragOver(false);
+    void openTrace(e.dataTransfer.files[0]);
+  };
+
+  // 스포이드: 누른 칸의 밑그림 색과 가장 가까운 팔레트 색을 골라요.
+  const pickFromTrace = (x: number, y: number) => {
+    if (!trace || x < 0 || y < 0 || x >= size || y >= size) return;
+    const d = sampleCells(trace, size, fit).data;
+    const i = (y * size + x) * 4;
+    const k = nearestPalette(d[i], d[i + 1], d[i + 2], d[i + 3]);
+    if (k < 0) return;
+    setColor(PALETTE[k]);
+    setTool("pen"); // 색을 집으면 바로 찍을 수 있게 펜으로 돌아가요.
+  };
+
+  // 자동 변환: 밑그림을 캔버스 칸 수로 줄여 칸마다 가장 가까운 팔레트 색으로 칠해요. 이미지 밖(투명)은 빈 칸.
+  const convertTrace = () => {
+    const c = canvasRef.current?.getContext("2d");
+    if (!c || !trace) return;
+    const keys = majorityCells(trace, size, fit, nearestPalette);
+    const img = new ImageData(size, size);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const k = keys[i >> 2];
+      if (k < 0) {
+        d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+      } else {
+        [d[i], d[i + 1], d[i + 2]] = PALETTE_RGB[k];
+        d[i + 3] = 255;
+      }
+    }
+    snapshot();
+    c.putImageData(img, 0, 0);
+  };
+
+  const askConvert = () => {
+    if (isBlank()) convertTrace();
+    else setConfirmConvert(true);
   };
 
   const pickSize = (next: Size) => {
@@ -101,6 +196,11 @@ export default function PixelWindow() {
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
+    if (tool === "picker") {
+      const cell = cellAt(e);
+      if (cell) pickFromTrace(cell[0], cell[1]);
+      return;
+    }
     if (tool === "bucket") {
       const c = canvasRef.current?.getContext("2d");
       const cell = cellAt(e);
@@ -126,7 +226,7 @@ export default function PixelWindow() {
   };
 
   const save = () => {
-    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "픽셀아트", EXPORT_PX / size);
+    if (canvasRef.current) downloadCanvasPng(canvasRef.current, "픽셀아트", EXPORT_PX / size, BG);
   };
 
   return (
@@ -146,6 +246,16 @@ export default function PixelWindow() {
               title="페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요"
             >
               🪣 채우기
+            </button>
+            <button
+              role="radio"
+              aria-checked={tool === "picker"}
+              className={`seg__btn ${tool === "picker" ? "is-on" : ""}`}
+              onClick={() => setTool("picker")}
+              disabled={!trace}
+              title={trace ? "스포이드 · 누른 칸의 밑그림 색과 가장 가까운 색을 골라요" : "밑그림을 불러오면 쓸 수 있어요"}
+            >
+              💧 스포이드
             </button>
           </div>
           <div className="seg" role="radiogroup" aria-label="캔버스 크기">
@@ -168,11 +278,67 @@ export default function PixelWindow() {
           </button>
         </div>
       </div>
-      <div className="pixel__stage">
+      <div className="pixel__trace">
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+        <button className="btn btn--icon" onClick={() => fileRef.current?.click()} title="이미지를 반투명하게 깔고 그 위에 따라 찍어요. 다시 누르면 다른 이미지로 바꿔요. 판에 끌어다 놓아도 돼요.">
+          🖼 {trace ? "밑그림" : "밑그림 불러오기"}
+        </button>
+        {trace ? (
+          <>
+            <label className="pixel__check">
+              <input type="checkbox" checked={traceShown} onChange={(e) => setTraceShown(e.target.checked)} />
+              보이기
+            </label>
+            <label className="pixel__opacity">
+              투명도
+              <input
+                type="range"
+                min={10}
+                max={90}
+                step={5}
+                value={traceOpacity}
+                onChange={(e) => setTraceOpacity(Number(e.target.value))}
+                disabled={!traceShown}
+                aria-label="밑그림 진하기"
+              />
+              <span className="pixel__num">{traceOpacity}%</span>
+            </label>
+            <div className="seg" role="radiogroup" aria-label="밑그림 맞춤">
+              {FITS.map((f) => (
+                <button key={f.id} role="radio" aria-checked={fit === f.id} title={f.title} className={`seg__btn ${fit === f.id ? "is-on" : ""}`} onClick={() => setFit(f.id)}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <button className="btn btn--icon" onClick={askConvert} title="밑그림을 지금 칸 수에 맞춰 한 번에 픽셀로 바꿔요">
+              🪄 자동 변환
+            </button>
+            <button className="btn btn--icon" onClick={removeTrace} title="밑그림 빼기 (그린 그림은 그대로예요)" aria-label="밑그림 빼기">
+              ✕
+            </button>
+          </>
+        ) : (
+          <span className="pixel__hint">{traceError || "이미지를 깔고 따라 찍어 보세요. 판에 끌어다 놓아도 돼요."}</span>
+        )}
+      </div>
+      <div className={`pixel__stage ${dragOver ? "is-drop" : ""}`} onDragOver={onDragOver} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
         <div className="pixel__board" style={{ "--cells": size } as CSSProperties}>
+          {trace && traceShown && (() => {
+            const r = fitRect(trace.naturalWidth, trace.naturalHeight, fit);
+            return (
+              <img
+                className="pixel__underlay"
+                src={trace.src}
+                alt=""
+                aria-hidden
+                draggable={false}
+                style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, opacity: traceOpacity / 100 }}
+              />
+            );
+          })()}
           <canvas
             ref={canvasRef}
-            className={tool === "bucket" ? "is-bucket" : ""}
+            className={tool === "bucket" ? "is-bucket" : tool === "picker" ? "is-picker" : ""}
             width={size}
             height={size}
             onPointerDown={onDown}
@@ -205,13 +371,29 @@ export default function PixelWindow() {
           title="전부 지우기"
           confirmLabel="지우기"
           onConfirm={() => {
-            clear(BG);
+            clear();
             setConfirmClear(false);
           }}
           onCancel={() => setConfirmClear(false)}
         >
           <p>그림을 전부 지울까요?</p>
-          <p className="modal__hint">지운 뒤에도 ↶ 되돌리기로 되살릴 수 있어요.</p>
+          <p className="modal__hint">지운 뒤에도 ↶ 되돌리기로 되살릴 수 있어요. 밑그림은 그대로 남아요.</p>
+        </ConfirmModal>
+      )}
+      {confirmConvert && (
+        <ConfirmModal
+          title="밑그림 자동 변환"
+          confirmLabel="덮어쓰고 변환"
+          onConfirm={() => {
+            convertTrace();
+            setConfirmConvert(false);
+          }}
+          onCancel={() => setConfirmConvert(false)}
+        >
+          <p>
+            밑그림을 <b>{size}×{size}</b> 픽셀로 바꿔 지금 그림 위에 덮어써요.
+          </p>
+          <p className="modal__hint">↶ 되돌리기로 원래 그림을 되살릴 수 있어요.</p>
         </ConfirmModal>
       )}
     </div>
