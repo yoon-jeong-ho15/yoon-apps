@@ -2,8 +2,9 @@
 // 모양 하나(다이아몬드, 하트, 물결…)를 고르고, 가끔 좌우 대칭 무늬를 섞거나 구멍을 뚫어요.
 // 결과는 칸마다 0(빈칸) 또는 1~3(벽돌을 깨려면 맞혀야 하는 횟수)이에요.
 
-export const COLS = 13;
-export const ROWS = 9;
+// 세로로 긴 판에 맞춰 가로 9칸 × 세로 12칸이에요.
+export const COLS = 9;
+export const ROWS = 12;
 
 export type Layout = { name: string; cells: number[][] };
 

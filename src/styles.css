@@ -474,11 +474,12 @@ body.is-dragging iframe { pointer-events: none; }
 .bricks__actions { display: flex; gap: 6px; }
 .bricks__stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 10px; container-type: size; background: var(--desk); }
 .bricks__stage canvas {
-  display: block; width: min(100cqw, calc(100cqh * 4 / 3)); aspect-ratio: 4 / 3;
+  display: block; width: min(100cqw, calc(100cqh * 3 / 5)); aspect-ratio: 3 / 5;
   border: 1.5px solid var(--ink); box-shadow: var(--shadow); cursor: pointer; touch-action: none;
 }
-.bricks__stage canvas.is-playing { cursor: none;
-}
+.bricks__stage canvas.is-playing { cursor: none; }
+/* 휴대폰: 판을 화면에 최대한 크게 보이게 테두리 여백을 줄여요. */
+@media (max-width: 600px) { .bricks__stage { padding: 6px; } }
 .bricks__help { flex: none; margin: 0; padding: 4px 10px; font-size: 11px; color: var(--muted); border-top: 1.5px solid var(--ink); text-align: center; }
 
 /* 확인 모달: 창 안을 덮고 가운데에 작은 창을 띄워요 */
