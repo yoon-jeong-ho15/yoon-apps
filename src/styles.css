@@ -287,7 +287,7 @@ body.is-dragging iframe { pointer-events: none; }
 .swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* 그림판 */
-.paint { display: flex; flex-direction: column; height: 100%; }
+.paint { position: relative; display: flex; flex-direction: column; height: 100%; }
 .paint__tools {
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
   padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
@@ -324,14 +324,13 @@ body.is-dragging iframe { pointer-events: none; }
 @keyframes app-loading { to { background-position: 22px 0; } }
 
 /* 픽셀아트 */
-.pixel { display: flex; flex-direction: column; height: 100%; }
+.pixel { position: relative; display: flex; flex-direction: column; height: 100%; }
 .pixel__bar {
   flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px;
   padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
 }
 .pixel__palette { display: grid; grid-template-columns: repeat(16, 18px); gap: 3px; }
 .pixel__tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.pixel__confirm { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 700; }
 .seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; }
 .seg__btn { padding: 3px 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 0; background: #fff; }
 .seg__btn + .seg__btn { border-left: 1.5px solid var(--ink); }
@@ -405,3 +404,28 @@ body.is-dragging iframe { pointer-events: none; }
 .bricks__stage canvas.is-playing { cursor: none;
 }
 .bricks__help { flex: none; margin: 0; padding: 4px 10px; font-size: 11px; color: var(--muted); border-top: 1.5px solid var(--ink); text-align: center; }
+
+/* 확인 모달: 창 안을 덮고 가운데에 작은 창을 띄워요 */
+.modal {
+  position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px;
+  background: repeating-linear-gradient(45deg, rgba(29, 29, 31, 0.08) 0 2px, transparent 2px 5px), rgba(255, 253, 248, 0.55);
+  animation: modal-in 0.12s ease-out;
+}
+.modal__box {
+  width: min(320px, 100%); background: var(--paper); border: 1.5px solid var(--ink);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+}
+.modal__bar {
+  height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1.5px solid var(--ink);
+}
+.modal__body { display: flex; gap: 12px; align-items: flex-start; padding: 16px 16px 8px; }
+.modal__icon {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
+  border: 1.5px solid var(--ink); border-radius: 50%; background: var(--accent); color: var(--paper);
+  font-size: 16px; font-weight: 800;
+}
+.modal__text { font-size: 13px; line-height: 1.5; }
+.modal__text p { margin: 0; }
+.modal__hint { margin-top: 4px !important; color: var(--muted); font-size: 12px; }
+.modal__actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 14px; }
+@keyframes modal-in { from { opacity: 0; } to { opacity: 1; } }
