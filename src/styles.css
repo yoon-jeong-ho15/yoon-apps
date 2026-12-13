@@ -240,6 +240,34 @@ body.is-dragging iframe { pointer-events: none; }
 .wo__delete:hover { color: #b3261e; }
 .wo__delete.is-confirm { width: 52px; font-size: 12px; font-weight: 700; color: #fff; background: #b3261e; }
 
+/* 휴대폰 앱 목록 (메뉴 바에서 아래로 펼쳐짐) */
+.appmenu { position: relative; }
+.appmenu__toggle { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.appmenu__toggle.is-open { background: var(--ink); color: var(--paper); }
+.appmenu__caret { display: inline-block; transition: transform 0.2s ease; }
+.appmenu__toggle.is-open .appmenu__caret { transform: rotate(180deg); }
+.appmenu__list {
+  position: fixed; top: 30px; left: 0; right: 0;
+  display: flex; flex-direction: column; padding: 6px;
+  background: var(--paper); border-bottom: 1.5px solid var(--ink); box-shadow: 0 3px 0 rgba(29, 29, 31, 0.9);
+  /* 메뉴 바 바로 아래에서 위→아래로 펼쳐져요 */
+  clip-path: inset(0 0 100% 0); visibility: hidden;
+  transition: clip-path 0.22s ease, visibility 0s linear 0.22s;
+}
+.appmenu__list.is-open { clip-path: inset(0 0 -6px 0); visibility: visible; transition: clip-path 0.22s ease; }
+.appmenu__item {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 6px;
+  background: none; cursor: pointer; text-align: left; font-size: 15px; font-weight: 600;
+}
+.appmenu__item + .appmenu__item { border-top: 1px solid var(--line); border-radius: 0; }
+.appmenu__item:active { background: var(--mint); }
+.appmenu__icon { font-size: 22px; line-height: 1; }
+.appmenu__label { flex: 1; }
+.appmenu__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .appmenu__list, .appmenu__caret { transition: none; }
+}
+
 @media (max-width: 600px) {
   .menubar__user, .menubar__date { display: none; }
   .menubar__right { gap: 10px; }
@@ -425,6 +453,11 @@ body.is-dragging iframe { pointer-events: none; }
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: clamp(7px, min(0.95vw, 1.75vh), 15px); line-height: 1.15;
   color: var(--muted);
+}
+/* 휴대폰: 독이 없어서 아래까지 쓰고, 그림을 화면 폭에 꽉 차게 키워요. (64칸 × 글자 폭 약 0.6em) */
+@media (max-width: 600px) {
+  .weather-art { bottom: 0; }
+  .wa { font-size: min(calc((100vw - 20px) / 39), 2.6vh); }
 }
 
 /* 벽돌깨기 */
