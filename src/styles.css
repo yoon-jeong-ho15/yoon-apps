@@ -344,16 +344,23 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .pixel__underlay { position: absolute; max-width: none; pointer-events: none; user-select: none; }
 .pixel__board canvas.is-picker { cursor: copy; }
+.pixel__board canvas.is-move { cursor: grab; }
+.pixel__board canvas.is-move:active { cursor: grabbing; }
 .pixel__stage.is-drop .pixel__board { outline: 2px dashed var(--ink); outline-offset: 4px; }
 .pixel__trace {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
   padding: 6px 10px; border-bottom: 1.5px solid var(--ink); font-size: 12px;
 }
 .pixel__hint { color: var(--muted); }
-.pixel__check, .pixel__opacity { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; cursor: pointer; }
-.pixel__opacity input { width: 70px; accent-color: var(--ink); }
-.pixel__num { width: 30px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.pixel__opacity { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; cursor: pointer; }
+.pixel__opacity input { width: 56px; accent-color: var(--ink); }
+.pixel__num { width: 34px; font-variant-numeric: tabular-nums; font-weight: 400; }
 .seg__btn:disabled { opacity: 0.4; cursor: default; }
+.pixel__trace .btn.is-on { background: var(--mint); }
+.pixel__select {
+  font: inherit; font-size: 12px; font-weight: 700; padding: 2px 4px; cursor: pointer;
+  border: 1.5px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink);
+}
 .pixel__board canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   image-rendering: pixelated; cursor: crosshair; touch-action: none;

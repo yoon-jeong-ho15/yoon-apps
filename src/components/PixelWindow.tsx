@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { downloadCanvasPng, floodFill, useCanvasHistory } from "../lib/canvas";
-import { fitRect, loadImageFile, majorityCells, sampleCells, type Fit } from "../lib/trace";
+import { fitRect, loadImageFile, majorityCells, placeRect, sampleCells, VIEW0, zoomAt, ZOOM_MAX, ZOOM_MIN, type Fit, type View } from "../lib/trace";
 import ConfirmModal from "./ConfirmModal";
 import Swatches from "./Swatches";
 
@@ -9,7 +9,7 @@ type Size = (typeof SIZES)[number];
 const EXPORT_PX = 1024; // 어느 크기든 저장할 때 1024×1024 로 또렷하게 키워요.
 // 빈 칸은 투명이에요. 화면에선 판의 흰 바탕(또는 밑그림)이 비치고, PNG 로 저장할 때만 흰색을 깔아요.
 const BG = "#ffffff";
-type Tool = "pen" | "bucket" | "picker";
+type Tool = "pen" | "bucket" | "picker" | "move";
 const FITS: { id: Fit; label: string; title: string }[] = [
   { id: "contain", label: "비율 유지", title: "이미지 전체가 보이게 비율을 지켜 맞춰요" },
   { id: "cover", label: "꽉 채우기", title: "비율을 지키며 판을 꽉 채워요 (넘치는 곳은 잘려요)" },
@@ -56,7 +56,17 @@ export default function PixelWindow() {
   const [trace, setTrace] = useState<HTMLImageElement | null>(null);
   const [traceShown, setTraceShown] = useState(true);
   const [traceOpacity, setTraceOpacity] = useState(40);
-  const [fit, setFit] = useState<Fit>("contain");
+  const [fit, setFitState] = useState<Fit>("contain");
+  // 밑그림을 옮기고 키운 정도. 맞춤을 바꾸거나 새 이미지를 불러오면 처음 자리로 돌아가요.
+  const [view, setView] = useState<View>(VIEW0);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef<{ x: number; y: number; w: number; h: number; v: View } | null>(null);
+  const baseRect = trace ? fitRect(trace.naturalWidth, trace.naturalHeight, fit) : null;
+  const traceRect = baseRect ? placeRect(baseRect, view) : null;
+  const setFit = (f: Fit) => {
+    setFitState(f);
+    setView(VIEW0);
+  };
   const [traceError, setTraceError] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [confirmConvert, setConfirmConvert] = useState(false);
@@ -87,6 +97,7 @@ export default function PixelWindow() {
     try {
       const img = await loadImageFile(file);
       setTrace(img);
+      setView(VIEW0);
       setTraceShown(true);
       setTraceError("");
     } catch (err) {
@@ -101,7 +112,7 @@ export default function PixelWindow() {
 
   const removeTrace = () => {
     setTrace(null);
-    if (tool === "picker") setTool("pen");
+    if (tool === "picker" || tool === "move") setTool("pen");
   };
 
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
@@ -121,7 +132,8 @@ export default function PixelWindow() {
   // 스포이드: 누른 칸의 밑그림 색과 가장 가까운 팔레트 색을 골라요.
   const pickFromTrace = (x: number, y: number) => {
     if (!trace || x < 0 || y < 0 || x >= size || y >= size) return;
-    const d = sampleCells(trace, size, fit).data;
+    if (!traceRect) return;
+    const d = sampleCells(trace, size, traceRect).data;
     const i = (y * size + x) * 4;
     const k = nearestPalette(d[i], d[i + 1], d[i + 2], d[i + 3]);
     if (k < 0) return;
@@ -133,7 +145,8 @@ export default function PixelWindow() {
   const convertTrace = () => {
     const c = canvasRef.current?.getContext("2d");
     if (!c || !trace) return;
-    const keys = majorityCells(trace, size, fit, nearestPalette);
+    if (!traceRect) return;
+    const keys = majorityCells(trace, size, traceRect, nearestPalette);
     const img = new ImageData(size, size);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -194,8 +207,37 @@ export default function PixelWindow() {
     }
   };
 
+  // 옮기기 도구: 판 위를 끌면 밑그림이 따라 움직여요. 그림은 건드리지 않아요.
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board || tool !== "move" || !trace) return;
+    const base = fitRect(trace.naturalWidth, trace.naturalHeight, fit);
+    // 휠(트랙패드 두 손가락 오므리기 포함)로 커서 자리를 중심으로 확대·축소해요. 창이 스크롤되지 않게 passive 를 꺼요.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = board.getBoundingClientRect();
+      const px = (e.clientX - rect.left) / rect.width;
+      const py = (e.clientY - rect.top) / rect.height;
+      const step = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      setView((v) => zoomAt(base, v, v.zoom * step, px, py));
+    };
+    board.addEventListener("wheel", onWheel, { passive: false });
+    return () => board.removeEventListener("wheel", onWheel);
+  }, [tool, trace, fit]);
+
+  // 슬라이더·버튼으로 키울 땐 판 가운데를 중심으로 해요.
+  const zoomTo = (zoom: number) => {
+    if (baseRect) setView((v) => zoomAt(baseRect, v, zoom, 0.5, 0.5));
+  };
+
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
+    if (tool === "move") {
+      const rect = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragStart.current = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, v: view };
+      return;
+    }
     if (tool === "picker") {
       const cell = cellAt(e);
       if (cell) pickFromTrace(cell[0], cell[1]);
@@ -217,10 +259,16 @@ export default function PixelWindow() {
   };
 
   const onMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const d = dragStart.current;
+    if (d) {
+      setView({ ...d.v, dx: d.v.dx + (e.clientX - d.x) / d.w, dy: d.v.dy + (e.clientY - d.y) / d.h });
+      return;
+    }
     if (painting.current) paint(e);
   };
 
   const stop = () => {
+    dragStart.current = null;
     painting.current = false;
     lastCell.current = null;
   };
@@ -285,12 +333,17 @@ export default function PixelWindow() {
         </button>
         {trace ? (
           <>
-            <label className="pixel__check">
-              <input type="checkbox" checked={traceShown} onChange={(e) => setTraceShown(e.target.checked)} />
-              보이기
-            </label>
-            <label className="pixel__opacity">
-              투명도
+            <button
+              className={`btn btn--icon ${traceShown ? "is-on" : ""}`}
+              aria-pressed={traceShown}
+              onClick={() => setTraceShown((v) => !v)}
+              title={traceShown ? "밑그림 숨기기" : "밑그림 보이기"}
+              aria-label="밑그림 보이기"
+            >
+              👁
+            </button>
+            <label className="pixel__opacity" title={`밑그림 진하기 ${traceOpacity}%`}>
+              투명
               <input
                 type="range"
                 min={10}
@@ -301,15 +354,48 @@ export default function PixelWindow() {
                 disabled={!traceShown}
                 aria-label="밑그림 진하기"
               />
-              <span className="pixel__num">{traceOpacity}%</span>
             </label>
-            <div className="seg" role="radiogroup" aria-label="밑그림 맞춤">
+            <select className="pixel__select" value={fit} onChange={(e) => setFit(e.target.value as Fit)} aria-label="밑그림 맞춤" title={FITS.find((f) => f.id === fit)?.title}>
               {FITS.map((f) => (
-                <button key={f.id} role="radio" aria-checked={fit === f.id} title={f.title} className={`seg__btn ${fit === f.id ? "is-on" : ""}`} onClick={() => setFit(f.id)}>
+                <option key={f.id} value={f.id}>
                   {f.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
+            <button
+              className={`btn btn--icon ${tool === "move" ? "is-on" : ""}`}
+              aria-pressed={tool === "move"}
+              onClick={() => {
+                if (tool === "move") return setTool("pen");
+                setTool("move");
+                setTraceShown(true);
+              }}
+              title="밑그림 옮기기 · 판을 끌어서 옮기고, 휠로 확대·축소해요. 다시 누르면 펜으로 돌아가요."
+            >
+              ✋ 옮기기
+            </button>
+            <label className="pixel__opacity" title="밑그림 크기 · ✋ 옮기기 도구에선 휠로도 바꿀 수 있어요">
+              🔍
+              <input
+                type="range"
+                min={Math.log(ZOOM_MIN)}
+                max={Math.log(ZOOM_MAX)}
+                step={0.01}
+                value={Math.log(view.zoom)}
+                onChange={(e) => zoomTo(Math.exp(Number(e.target.value)))}
+                aria-label="밑그림 크기"
+              />
+              <span className="pixel__num">{Math.round(view.zoom * 100)}%</span>
+            </label>
+            <button
+              className="btn btn--icon"
+              onClick={() => setView(VIEW0)}
+              disabled={view === VIEW0}
+              title="밑그림 위치와 크기를 처음대로"
+              aria-label="밑그림 위치·크기 되돌리기"
+            >
+              ↺
+            </button>
             <button className="btn btn--icon" onClick={askConvert} title="밑그림을 지금 칸 수에 맞춰 한 번에 픽셀로 바꿔요">
               🪄 자동 변환
             </button>
@@ -322,23 +408,26 @@ export default function PixelWindow() {
         )}
       </div>
       <div className={`pixel__stage ${dragOver ? "is-drop" : ""}`} onDragOver={onDragOver} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
-        <div className="pixel__board" style={{ "--cells": size } as CSSProperties}>
-          {trace && traceShown && (() => {
-            const r = fitRect(trace.naturalWidth, trace.naturalHeight, fit);
-            return (
-              <img
-                className="pixel__underlay"
-                src={trace.src}
-                alt=""
-                aria-hidden
-                draggable={false}
-                style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, opacity: traceOpacity / 100 }}
-              />
-            );
-          })()}
+        <div ref={boardRef} className="pixel__board" style={{ "--cells": size } as CSSProperties}>
+          {trace && traceShown && traceRect && (
+            <img
+              className="pixel__underlay"
+              src={trace.src}
+              alt=""
+              aria-hidden
+              draggable={false}
+              style={{
+                left: `${traceRect.x * 100}%`,
+                top: `${traceRect.y * 100}%`,
+                width: `${traceRect.w * 100}%`,
+                height: `${traceRect.h * 100}%`,
+                opacity: traceOpacity / 100,
+              }}
+            />
+          )}
           <canvas
             ref={canvasRef}
-            className={tool === "bucket" ? "is-bucket" : tool === "picker" ? "is-picker" : ""}
+            className={tool === "bucket" ? "is-bucket" : tool === "picker" ? "is-picker" : tool === "move" ? "is-move" : ""}
             width={size}
             height={size}
             onPointerDown={onDown}
