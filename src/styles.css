@@ -392,6 +392,15 @@ body.is-dragging iframe { pointer-events: none; }
 .pixel__hint { color: var(--muted); }
 .pixel__opacity { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; cursor: pointer; }
 .pixel__opacity input { width: 56px; accent-color: var(--ink); }
+.pixel__zoom { cursor: default; }
+.pixel__zoom input { width: 48px; }
+.pixel__step {
+  width: 20px; height: 20px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 50%; background: #fff; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.pixel__step:disabled { opacity: 0.35; cursor: default; }
 .pixel__num { width: 34px; font-variant-numeric: tabular-nums; font-weight: 400; }
 .seg__btn:disabled { opacity: 0.4; cursor: default; }
 .pixel__trace .btn.is-on { background: var(--mint); }
@@ -471,10 +480,23 @@ body.is-dragging iframe { pointer-events: none; }
   .seg__btn { padding: 4px 7px; font-size: 13px; }
   .pixel .btn--icon { padding: 3px 7px; font-size: 13px; }
   .pixel__trace { gap: 6px; padding: 5px 6px; }
-  .pixel__opacity input { width: 52px; }
+  .pixel__opacity input { width: 44px; }
+  /* 크기 조절은 손가락으로 맞추기 쉽게 한 줄을 통째로 써요. */
+  .pixel__zoom { order: 10; flex: 1 1 100%; min-width: 0; gap: 8px; }
+  /* 휴대폰에선 ✋ 옮기기를 켰을 때만 크기 줄을 보여 주고, 그동안 방향키를 숨겨 판을 넓혀요. */
+  .pixel:not(.is-moving) .pixel__zoom { display: none; }
+  .pixel.is-moving .pixel__pad, .pixel.is-moving .pixel__cursor { display: none; }
+  .pixel__select { padding: 2px; }
+  .pixel__zoom input { flex: 1; width: auto; min-width: 0; height: 28px; }
+  .pixel__step { width: 30px; height: 30px; font-size: 18px; flex: none; }
+  .pixel__zoom .pixel__num { width: 40px; text-align: right; }
   .pixel__stage { padding: 6px; }
 }
 @media (max-width: 380px) {
+  .pixel__pad { gap: 14px; padding: 6px 6px 8px; }
+  .dpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); }
+  .padkey { width: 56px; height: 56px; }
+  .pixel__keys { gap: 8px; }
   .seg__btn { padding: 4px 5px; }
   .pixel .btn--icon { padding: 3px 5px; }
   .pixel__tools { gap: 4px; }
