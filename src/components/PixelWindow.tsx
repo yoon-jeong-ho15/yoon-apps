@@ -25,6 +25,26 @@ const PALETTE = [
 ];
 const MAX_UNDO = 50;
 
+// 손가락이 버튼 밖으로 미끄러져도 뗄 때를 알 수 있게 잡아 둬요. (가짜 이벤트 등으로 실패해도 괜찮아요.)
+const capture = (e: ReactPointerEvent<HTMLElement>) => {
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+    /* 무시 */
+  }
+};
+
+const DIRS = [
+  { id: "up", label: "위", icon: "▲", dx: 0, dy: -1 },
+  { id: "left", label: "왼쪽", icon: "◀", dx: -1, dy: 0 },
+  { id: "right", label: "오른쪽", icon: "▶", dx: 1, dy: 0 },
+  { id: "down", label: "아래", icon: "▼", dx: 0, dy: 1 },
+] as const;
+const KEYS = [
+  { id: "paint", label: "칠하기", icon: "🖌️" },
+  { id: "erase", label: "지우기", icon: "🧽" },
+] as const;
+
 // 채우기에서 칸 색을 "가장 가까운 팔레트 색"으로 읽어요. 브라우저가 읽은 색을 살짝 흔들어도 같은 색으로 봐요.
 const PALETTE_RGB = PALETTE.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
 // 투명한 칸은 -1 로 따로 묶어요.
@@ -50,6 +70,17 @@ export default function PixelWindow() {
   const [pendingSize, setPendingSize] = useState<Size | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const { canUndo, snapshot, undo, clear, reset } = useCanvasHistory(canvasRef, MAX_UNDO);
+
+  // 휴대폰용 방향키: 커서 칸을 옮기고 칠하기/지우기 키로 한 칸씩 찍어요.
+  // 칠하기·지우기 키를 누른 채 방향키를 누르면 지나가는 칸을 이어서 칠하거나 지워요.
+  const [cursor, setCursorState] = useState<[number, number]>([32, 32]);
+  const cursorRef = useRef<[number, number]>([32, 32]);
+  const held = useRef<"paint" | "erase" | null>(null);
+  const repeatTimer = useRef<{ wait?: number; tick?: number }>({});
+  const setCursor = (xy: [number, number]) => {
+    cursorRef.current = xy;
+    setCursorState(xy);
+  };
 
   // 밑그림: 화면에만 반투명하게 깔리고, 저장·지우기에는 들어가지 않아요.
   const fileRef = useRef<HTMLInputElement>(null);
@@ -82,7 +113,54 @@ export default function PixelWindow() {
     if (!c) return;
     c.clearRect(0, 0, size, size);
     reset();
+    const mid: [number, number] = [size / 2, size / 2];
+    cursorRef.current = mid;
+    setCursorState(mid);
   }, [size, reset]);
+
+  const applyAt = (x: number, y: number, mode: "paint" | "erase") => {
+    const c = canvasRef.current?.getContext("2d");
+    if (!c) return;
+    if (mode === "paint") {
+      c.fillStyle = color;
+      c.fillRect(x, y, 1, 1);
+    } else {
+      c.clearRect(x, y, 1, 1);
+    }
+  };
+
+  const step = (dx: number, dy: number) => {
+    const [x, y] = cursorRef.current;
+    const nx = Math.min(size - 1, Math.max(0, x + dx));
+    const ny = Math.min(size - 1, Math.max(0, y + dy));
+    if (nx === x && ny === y) return;
+    if (held.current) applyAt(nx, ny, held.current);
+    setCursor([nx, ny]);
+  };
+
+  // 방향키를 꾹 누르고 있으면 잠깐 뒤부터 계속 움직여요.
+  const stopRepeat = () => {
+    window.clearTimeout(repeatTimer.current.wait);
+    window.clearInterval(repeatTimer.current.tick);
+    repeatTimer.current = {};
+  };
+  const startRepeat = (dx: number, dy: number) => {
+    stopRepeat();
+    step(dx, dy);
+    repeatTimer.current.wait = window.setTimeout(() => {
+      repeatTimer.current.tick = window.setInterval(() => step(dx, dy), 70);
+    }, 300);
+  };
+  useEffect(() => stopRepeat, []);
+
+  const pressKey = (mode: "paint" | "erase") => {
+    snapshot();
+    held.current = mode;
+    applyAt(cursorRef.current[0], cursorRef.current[1], mode);
+  };
+  const releaseKey = () => {
+    held.current = null;
+  };
 
   const isBlank = () => {
     const c = canvasRef.current?.getContext("2d");
@@ -268,6 +346,11 @@ export default function PixelWindow() {
   };
 
   const stop = () => {
+    // 손가락으로 그린 마지막 칸으로 방향키 커서도 옮겨 둬요.
+    if (painting.current && lastCell.current) {
+      const [x, y] = lastCell.current;
+      if (x >= 0 && y >= 0 && x < size && y < size) setCursor([x, y]);
+    }
     dragStart.current = null;
     painting.current = false;
     lastCell.current = null;
@@ -445,6 +528,67 @@ export default function PixelWindow() {
             onLostPointerCapture={stop}
           />
           <div className="pixel__grid" aria-hidden />
+          <div
+            className="pixel__cursor"
+            aria-hidden
+            style={{
+              left: `${(cursor[0] / size) * 100}%`,
+              top: `${(cursor[1] / size) * 100}%`,
+              width: `${100 / size}%`,
+              height: `${100 / size}%`,
+            }}
+          />
+        </div>
+      </div>
+      <div className="pixel__pad" onContextMenu={(e) => e.preventDefault()}>
+        <div className="dpad" role="group" aria-label="방향키">
+          {DIRS.map((d) => (
+            <button
+              key={d.id}
+              className={`dpad__btn dpad__btn--${d.id}`}
+              aria-label={d.label}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                capture(e);
+                startRepeat(d.dx, d.dy);
+              }}
+              onPointerUp={stopRepeat}
+              onPointerCancel={stopRepeat}
+              onLostPointerCapture={stopRepeat}
+              onClick={(e) => {
+                if (e.detail === 0) step(d.dx, d.dy); // 키보드로 눌렀을 때
+              }}
+            >
+              {d.icon}
+            </button>
+          ))}
+          <span className="dpad__mid" aria-hidden />
+        </div>
+        <div className="pixel__keys">
+          {KEYS.map((k) => (
+            <button
+              key={k.id}
+              className={`padkey padkey--${k.id}`}
+              aria-label={`커서 칸 ${k.label}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                capture(e);
+                pressKey(k.id);
+              }}
+              onPointerUp={releaseKey}
+              onPointerCancel={releaseKey}
+              onLostPointerCapture={releaseKey}
+              onClick={(e) => {
+                if (e.detail === 0) {
+                  pressKey(k.id);
+                  releaseKey();
+                }
+              }}
+            >
+              {k.id === "paint" ? <span className="padkey__swatch" style={{ background: color }} /> : <span className="padkey__icon">{k.icon}</span>}
+              <span className="padkey__label">{k.label}</span>
+            </button>
+          ))}
         </div>
       </div>
       {pendingSize && (
