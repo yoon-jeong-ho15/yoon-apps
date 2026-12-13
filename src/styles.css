@@ -379,6 +379,9 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .pixel__underlay { position: absolute; max-width: none; pointer-events: none; user-select: none; }
 .pixel__board canvas.is-picker { cursor: copy; }
+.pixel__board canvas.is-eraser { cursor: cell; }
+/* 도구가 늘어도 데스크톱 기본 창 폭에서 한 줄에 들어가게 살짝 좁혀요. */
+@media (min-width: 601px) { .pixel .seg__btn { padding: 3px 7px; } }
 .pixel__board canvas.is-move { cursor: grab; }
 .pixel__board canvas.is-move:active { cursor: grabbing; }
 .pixel__stage.is-drop .pixel__board { outline: 2px dashed var(--ink); outline-offset: 4px; }
