@@ -10,6 +10,17 @@ const EXPORT_PX = 1024; // 어느 크기든 저장할 때 1024×1024 로 또렷�
 // 빈 칸은 투명이에요. 화면에선 판의 흰 바탕(또는 밑그림)이 비치고, PNG 로 저장할 때만 흰색을 깔아요.
 const BG = "#ffffff";
 type Tool = "pen" | "eraser" | "bucket" | "picker" | "move";
+// 마우스 왼쪽·오른쪽 버튼에 따로 지정할 수 있는 도구 (✋ 옮기기는 두 버튼 모두 쓰는 모드라 빠져요)
+type DrawTool = Exclude<Tool, "move">;
+const DRAW_TOOLS: { id: DrawTool; icon: string; label: string; desc: string }[] = [
+  { id: "pen", icon: "✏️", label: "펜", desc: "그어서 칠해요" },
+  { id: "eraser", icon: "🧽", label: "지우개", desc: "펜처럼 그어서 지나간 칸을 지워요" },
+  { id: "bucket", icon: "🪣", label: "채우기", desc: "페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요" },
+  { id: "picker", icon: "💧", label: "스포이드", desc: "누른 칸의 밑그림 색과 가장 가까운 색을 골라요" },
+];
+const ASSIGN_HINT = "그냥 클릭하면 좌클릭, 우클릭하면 우클릭 도구로 정해져요";
+// 맥에서 control+클릭은 우클릭이에요.
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const FITS: { id: Fit; label: string; title: string }[] = [
   { id: "contain", label: "비율 유지", title: "이미지 전체가 보이게 비율을 지켜 맞춰요" },
   { id: "cover", label: "꽉 채우기", title: "비율을 지키며 판을 꽉 채워요 (넘치는 곳은 잘려요)" },
@@ -64,7 +75,15 @@ export default function PixelWindow() {
   const painting = useRef(false);
   const lastCell = useRef<[number, number] | null>(null);
   const [color, setColor] = useState(PALETTE[0]);
+  // tool 은 좌클릭(그리고 손가락·펜) 도구, rightTool 은 데스크톱 마우스 우클릭 도구예요.
   const [tool, setTool] = useState<Tool>("pen");
+  const [rightTool, setRightTool] = useState<DrawTool>("eraser");
+  // 지금 긋고 있는 선이 어느 도구(펜·지우개)인지. 누른 버튼에 따라 정해져요.
+  const strokeTool = useRef<DrawTool>("pen");
+  // 도구 버튼을 마지막으로 누른 게 마우스인지. 휴대폰 길게 누르기로는 우클릭 도구가 바뀌지 않게 해요.
+  const toolPointer = useRef("");
+  // 우클릭으로 그은 뒤 판 밖에서 버튼을 떼도 브라우저 메뉴가 뜨지 않게 한 번 막아요.
+  const menuGuard = useRef(false);
   const [size, setSize] = useState<Size>(64);
   // 그림이 있는 채로 크기를 바꾸려 하면, 지워진다고 한 번 물어봐요.
   const [pendingSize, setPendingSize] = useState<Size | null>(null);
@@ -158,6 +177,16 @@ export default function PixelWindow() {
   };
   useEffect(() => stopRepeat, []);
 
+  useEffect(() => {
+    const onMenu = (e: MouseEvent) => {
+      if (!menuGuard.current) return;
+      menuGuard.current = false;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onMenu, true);
+    return () => window.removeEventListener("contextmenu", onMenu, true);
+  }, []);
+
   const pressKey = (mode: "paint" | "erase") => {
     snapshot();
     held.current = mode;
@@ -196,6 +225,7 @@ export default function PixelWindow() {
   const removeTrace = () => {
     setTrace(null);
     if (tool === "picker" || tool === "move") setTool("pen");
+    if (rightTool === "picker") setRightTool("eraser");
   };
 
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
@@ -213,7 +243,7 @@ export default function PixelWindow() {
   };
 
   // 스포이드: 누른 칸의 밑그림 색과 가장 가까운 팔레트 색을 골라요.
-  const pickFromTrace = (x: number, y: number) => {
+  const pickFromTrace = (x: number, y: number, right = false) => {
     if (!trace || x < 0 || y < 0 || x >= size || y >= size) return;
     if (!traceRect) return;
     const d = sampleCells(trace, size, traceRect).data;
@@ -221,7 +251,12 @@ export default function PixelWindow() {
     const k = nearestPalette(d[i], d[i + 1], d[i + 2], d[i + 3]);
     if (k < 0) return;
     setColor(PALETTE[k]);
-    setTool("pen"); // 색을 집으면 바로 찍을 수 있게 펜으로 돌아가요.
+    // 색을 집으면 바로 찍을 수 있게 그 버튼을 펜으로 돌려요. 다른 버튼이 이미 펜이면 스포이드를 그대로 둬요.
+    if (right) {
+      if (tool !== "pen") setRightTool("pen");
+    } else if (rightTool !== "pen") {
+      setTool("pen");
+    }
   };
 
   // 자동 변환: 밑그림을 캔버스 칸 수로 줄여 칸마다 가장 가까운 팔레트 색으로 칠해요. 이미지 밖(투명)은 빈 칸.
@@ -278,7 +313,7 @@ export default function PixelWindow() {
     let [x0, y0] = lastCell.current ?? cell;
     lastCell.current = cell;
     c.fillStyle = color;
-    const erase = tool === "eraser";
+    const erase = strokeTool.current === "eraser";
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx + dy;
@@ -378,13 +413,17 @@ export default function PixelWindow() {
       beginGesture(e.currentTarget);
       return;
     }
-    if (e.button !== 0) return;
-    if (tool === "picker") {
+    // 마우스 우클릭(맥은 control+클릭도)이면 우클릭 도구, 나머지(좌클릭·손가락·펜)는 좌클릭 도구를 써요.
+    const right = e.pointerType === "mouse" && (e.button === 2 || (e.button === 0 && e.ctrlKey && IS_MAC));
+    if (!right && e.button !== 0) return;
+    menuGuard.current = right;
+    const t = right ? rightTool : tool;
+    if (t === "picker") {
       const cell = cellAt(e);
-      if (cell) pickFromTrace(cell[0], cell[1]);
+      if (cell) pickFromTrace(cell[0], cell[1], right);
       return;
     }
-    if (tool === "bucket") {
+    if (t === "bucket") {
       const c = canvasRef.current?.getContext("2d");
       const cell = cellAt(e);
       if (!c || !cell) return;
@@ -394,6 +433,7 @@ export default function PixelWindow() {
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     snapshot();
+    strokeTool.current = t;
     painting.current = true;
     lastCell.current = null;
     paint(e);
@@ -435,46 +475,55 @@ export default function PixelWindow() {
           selected={color}
           onPick={(c) => {
             setColor(c);
-            if (tool === "eraser") setTool("pen"); // 색을 고르면 바로 그릴 수 있게 펜으로
+            // 색을 고르면 바로 그릴 수 있게 펜으로 (우클릭이 이미 펜이면 그대로 둬요)
+            if (tool === "eraser" && rightTool !== "pen") setTool("pen");
           }}
         />
         <div className="pixel__row">
           <div className="pixel__tools">
-            <div className="seg" role="radiogroup" aria-label="도구">
-              <button role="radio" aria-checked={tool === "pen"} className={`seg__btn ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")} aria-label="펜">
-                ✏️<span className="pixel__lbl"> 펜</span>
-              </button>
-              <button
-                role="radio"
-                aria-checked={tool === "eraser"}
-                className={`seg__btn ${tool === "eraser" ? "is-on" : ""}`}
-                onClick={() => setTool("eraser")}
-                aria-label="지우개"
-                title="지우개 · 펜처럼 그어서 지나간 칸을 지워요"
-              >
-                🧽<span className="pixel__lbl"> 지우개</span>
-              </button>
-              <button
-                role="radio"
-                aria-checked={tool === "bucket"}
-                className={`seg__btn ${tool === "bucket" ? "is-on" : ""}`}
-                onClick={() => setTool("bucket")}
-                aria-label="채우기"
-                title="페인트 버킷 · 누른 칸과 이어진 같은 색 칸을 모두 칠해요"
-              >
-                🪣<span className="pixel__lbl"> 채우기</span>
-              </button>
-              <button
-                role="radio"
-                aria-checked={tool === "picker"}
-                className={`seg__btn ${tool === "picker" ? "is-on" : ""}`}
-                onClick={() => setTool("picker")}
-                aria-label="스포이드"
-                disabled={!trace}
-                title={trace ? "스포이드 · 누른 칸의 밑그림 색과 가장 가까운 색을 골라요" : "밑그림을 불러오면 쓸 수 있어요"}
-              >
-                💧<span className="pixel__lbl"> 스포이드</span>
-              </button>
+            <div
+              className="seg pixel__toolseg"
+              role="radiogroup"
+              aria-label="도구"
+              onPointerDownCapture={(e) => {
+                toolPointer.current = e.pointerType;
+              }}
+            >
+              {DRAW_TOOLS.map((t) => {
+                const off = t.id === "picker" && !trace;
+                const onRight = rightTool === t.id && tool !== "move";
+                return (
+                  <button
+                    key={t.id}
+                    role="radio"
+                    aria-checked={tool === t.id}
+                    className={`seg__btn ${tool === t.id ? "is-on" : ""} ${onRight ? "is-right" : ""}`}
+                    onClick={() => setTool(t.id)}
+                    onContextMenu={(e) => {
+                      // 휴대폰에서 길게 누를 땐 원래대로 둬요.
+                      if (toolPointer.current === "touch" || toolPointer.current === "pen") return;
+                      e.preventDefault();
+                      if (!off) setRightTool(t.id);
+                    }}
+                    aria-label={t.label}
+                    disabled={off}
+                    title={off ? "밑그림을 불러오면 쓸 수 있어요" : `${t.label} · ${t.desc}\n${ASSIGN_HINT}`}
+                  >
+                    {t.icon}
+                    <span className="pixel__lbl"> {t.label}</span>
+                    {tool === t.id && (
+                      <span className="pixel__mb pixel__mb--l" aria-hidden>
+                        좌
+                      </span>
+                    )}
+                    {onRight && (
+                      <span className="pixel__mb pixel__mb--r" aria-hidden>
+                        우
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
             <div className="seg" role="radiogroup" aria-label="캔버스 크기">
               {SIZES.map((s) => (
@@ -588,7 +637,7 @@ export default function PixelWindow() {
         )}
       </div>
       <div className={`pixel__stage ${dragOver ? "is-drop" : ""}`} onDragOver={onDragOver} onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
-        <div ref={boardRef} className="pixel__board" style={{ "--cells": size } as CSSProperties}>
+        <div ref={boardRef} className="pixel__board" style={{ "--cells": size } as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
           {trace && traceShown && traceRect && (
             <img
               className="pixel__underlay"
