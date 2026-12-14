@@ -468,84 +468,102 @@ export default function PixelWindow() {
 
   return (
     <div className={`pixel ${tool === "move" ? "is-moving" : ""}`}>
-      <div className="pixel__bar">
-        <Swatches
-          className="pixel__palette"
-          colors={PALETTE}
-          selected={color}
-          onPick={(c) => {
-            setColor(c);
-            // 색을 고르면 바로 그릴 수 있게 펜으로 (우클릭이 이미 펜이면 그대로 둬요)
-            if (tool === "eraser" && rightTool !== "pen") setTool("pen");
+      {/* 데스크톱: 위에 색·저장 줄, 왼쪽에 도구 막대. 휴대폰: 색 / 도구·저장 / 밑그림 줄이 위에 차례로 (styles.css 의 grid 참고) */}
+      <Swatches
+        className="pixel__palette"
+        colors={PALETTE}
+        selected={color}
+        onPick={(c) => {
+          setColor(c);
+          // 색을 고르면 바로 그릴 수 있게 펜으로 (우클릭이 이미 펜이면 그대로 둬요)
+          if (tool === "eraser" && rightTool !== "pen") setTool("pen");
+        }}
+      />
+      <div className="pixel__actions">
+        <button className="btn btn--icon btn--undo" onClick={undo} disabled={!canUndo} aria-label="되돌리기" title="되돌리기">
+          ↶
+        </button>
+        <button className="btn btn--icon" onClick={() => setConfirmClear(true)} aria-label="전부 지우기" title="전부 지우기">
+          🗑
+        </button>
+        <button className="btn btn--primary btn--icon" onClick={save} aria-label="PNG 저장" title="PNG 저장">
+          💾<span className="pixel__lbl"> PNG 저장</span>
+        </button>
+      </div>
+      <div className="rail pixel__rail">
+        <div
+          className="seg pixel__toolseg"
+          role="radiogroup"
+          aria-label="도구"
+          onPointerDownCapture={(e) => {
+            toolPointer.current = e.pointerType;
           }}
-        />
-        <div className="pixel__row">
-          <div className="pixel__tools">
-            <div
-              className="seg pixel__toolseg"
-              role="radiogroup"
-              aria-label="도구"
-              onPointerDownCapture={(e) => {
-                toolPointer.current = e.pointerType;
-              }}
-            >
-              {DRAW_TOOLS.map((t) => {
-                const off = t.id === "picker" && !trace;
-                const onRight = rightTool === t.id && tool !== "move";
-                return (
-                  <button
-                    key={t.id}
-                    role="radio"
-                    aria-checked={tool === t.id}
-                    className={`seg__btn ${tool === t.id ? "is-on" : ""} ${onRight ? "is-right" : ""}`}
-                    onClick={() => setTool(t.id)}
-                    onContextMenu={(e) => {
-                      // 휴대폰에서 길게 누를 땐 원래대로 둬요.
-                      if (toolPointer.current === "touch" || toolPointer.current === "pen") return;
-                      e.preventDefault();
-                      if (!off) setRightTool(t.id);
-                    }}
-                    aria-label={t.label}
-                    disabled={off}
-                    title={off ? "밑그림을 불러오면 쓸 수 있어요" : `${t.label} · ${t.desc}\n${ASSIGN_HINT}`}
-                  >
-                    {t.icon}
-                    <span className="pixel__lbl"> {t.label}</span>
-                    {tool === t.id && (
-                      <span className="pixel__mb pixel__mb--l" aria-hidden>
-                        좌
-                      </span>
-                    )}
-                    {onRight && (
-                      <span className="pixel__mb pixel__mb--r" aria-hidden>
-                        우
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="seg" role="radiogroup" aria-label="캔버스 크기">
-              {SIZES.map((s) => (
-                <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)} aria-label={`${s}×${s}`}>
-                  {s}<span className="pixel__lbl">×{s}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="pixel__actions">
-            <button className="btn btn--icon" onClick={undo} disabled={!canUndo} aria-label="되돌리기" title="되돌리기">
-              ↶<span className="pixel__lbl"> 되돌리기</span>
+        >
+          {DRAW_TOOLS.map((t) => {
+            const off = t.id === "picker" && !trace;
+            const onRight = rightTool === t.id && tool !== "move";
+            return (
+              <button
+                key={t.id}
+                role="radio"
+                aria-checked={tool === t.id}
+                className={`seg__btn ${tool === t.id ? "is-on" : ""} ${onRight ? "is-right" : ""}`}
+                onClick={() => setTool(t.id)}
+                onContextMenu={(e) => {
+                  // 휴대폰에서 길게 누를 땐 원래대로 둬요.
+                  if (toolPointer.current === "touch" || toolPointer.current === "pen") return;
+                  e.preventDefault();
+                  if (!off) setRightTool(t.id);
+                }}
+                aria-label={t.label}
+                disabled={off}
+                title={off ? `${t.label} · 밑그림을 불러오면 쓸 수 있어요` : `${t.label} · ${t.desc}\n${ASSIGN_HINT}`}
+              >
+                {t.icon}
+                {tool === t.id && (
+                  <span className="pixel__mb pixel__mb--l" aria-hidden>
+                    좌
+                  </span>
+                )}
+                {onRight && (
+                  <span className="pixel__mb pixel__mb--r" aria-hidden>
+                    우
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {/* 데스크톱 도구 막대의 ✋. 휴대폰에선 숨기고 밑그림 줄의 ✋ 를 써요. */}
+          <button
+            role="radio"
+            aria-checked={tool === "move"}
+            className={`seg__btn pixel__railmove ${tool === "move" ? "is-on" : ""}`}
+            onClick={() => {
+              setTool("move");
+              setTraceShown(true);
+            }}
+            onContextMenu={(e) => {
+              if (toolPointer.current === "touch" || toolPointer.current === "pen") return;
+              e.preventDefault();
+            }}
+            aria-label="밑그림 옮기기"
+            disabled={!trace}
+            title={trace ? "밑그림 옮기기 · 판을 끌어서 옮기고, 휠로 확대·축소해요" : "밑그림 옮기기 · 밑그림을 불러오면 쓸 수 있어요"}
+          >
+            ✋
+            {tool === "move" && (
+              <span className="pixel__mb pixel__mb--l" aria-hidden>
+                좌
+              </span>
+            )}
+          </button>
+        </div>
+        <div className="seg pixel__sizes" role="radiogroup" aria-label="캔버스 크기">
+          {SIZES.map((s) => (
+            <button key={s} role="radio" aria-checked={size === s} className={`seg__btn ${size === s ? "is-on" : ""}`} onClick={() => pickSize(s)} aria-label={`${s}×${s}`} title={`캔버스 ${s}×${s} 칸`}>
+              {s}
             </button>
-            <button className="btn btn--icon" onClick={() => setConfirmClear(true)} aria-label="전부 지우기" title="전부 지우기">
-              <span className="pixel__ico">🗑</span>
-              <span className="pixel__lbl">전부 지우기</span>
-            </button>
-            <button className="btn btn--primary btn--icon" onClick={save} aria-label="PNG 저장" title="PNG 저장">
-              <span className="pixel__ico">💾</span>
-              <span className="pixel__lbl">PNG 저장</span>
-            </button>
-          </div>
+          ))}
         </div>
       </div>
       <div className="pixel__trace">
@@ -586,7 +604,7 @@ export default function PixelWindow() {
               ))}
             </select>
             <button
-              className={`btn btn--icon ${tool === "move" ? "is-on" : ""}`}
+              className={`btn btn--icon pixel__tracemove ${tool === "move" ? "is-on" : ""}`}
               aria-pressed={tool === "move"}
               aria-label="밑그림 옮기기"
               onClick={() => {

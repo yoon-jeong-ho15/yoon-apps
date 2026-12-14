@@ -321,30 +321,71 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* 그림판 */
-.paint { position: relative; display: flex; flex-direction: column; height: 100%; }
-.paint__tools {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+/* 그림판·픽셀아트 공용: 묶음 버튼(seg)과 데스크톱 왼쪽 도구 막대(rail) */
+.seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fff; }
+.seg__btn {
+  position: relative; padding: 3px 8px; font-size: 12px; font-weight: 700; color: var(--ink);
+  cursor: pointer; border: 0; background: #fff;
+}
+.seg__btn + .seg__btn { border-left: 1.5px solid var(--ink); }
+.seg__btn.is-on { background: var(--mint); }
+.seg__btn:disabled { opacity: 0.4; cursor: default; }
+@media (min-width: 601px) {
+  .rail {
+    display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 10px;
+    min-height: 0; padding: 10px 8px; border-right: 1.5px solid var(--ink); background: var(--paper);
+  }
+  .rail .seg { flex-direction: column; }
+  .rail .seg__btn { width: 40px; height: 34px; padding: 0; display: grid; place-items: center; font-size: 15px; line-height: 1; }
+  .rail .seg__btn + .seg__btn { border-left: 0; border-top: 1.5px solid var(--ink); }
+}
+/* 위 줄 오른쪽의 되돌리기·지우기·저장 버튼은 같은 높이로 */
+@media (min-width: 601px) {
+  .pixel__actions .btn, .paint__actions .btn {
+    min-width: 28px; height: 26px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px;
+  }
+}
+/* ↶ 글자는 글꼴에서 작게 나와서 데스크톱에선 키워요. */
+@media (min-width: 601px) { .btn.btn--undo { font-size: 16px; line-height: 1; } }
+
+/* 그림판
+   데스크톱: 위 줄 = 색 + 되돌리기·지우기·저장, 왼쪽 도구 막대 + 캔버스. 휴대폰: 색·저장 / 도구 한 줄 / 캔버스 */
+.paint {
+  position: relative; height: 100%; display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "colors colors actions" "rail canvas canvas";
+}
+.paint__colors {
+  grid-area: colors; display: flex; align-items: center; gap: 6px;
   padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
 }
-.paint__group { display: flex; align-items: center; gap: 4px; }
-.paint__group--end { margin-left: auto; }
-.paint__tool {
-  padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-  border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
+.paint__actions {
+  grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
 }
-.paint__tool.is-on { border-color: var(--ink); background: var(--mint); }
-.paint__size {
-  width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer;
-  border: 1.5px solid var(--line); border-radius: 6px; background: #fff;
-}
+.paint__rail { grid-area: rail; }
 .paint__size span { display: block; border-radius: 50%; background: var(--ink); }
-.paint__size.is-on { border-color: var(--ink); background: var(--mint); }
-.paint__canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+.paint__canvas { grid-area: canvas; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #fff; }
 .paint__canvas canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; }
 .paint__canvas canvas.is-eraser { cursor: cell; }
 .paint__canvas canvas.is-bucket, .pixel__board canvas.is-bucket { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M8 1v14M1 8h14' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M8 1v14M1 8h14' stroke='%231d1d1f' stroke-width='1'/%3E%3Ctext x='13' y='29' font-size='15'%3E%F0%9F%AA%A3%3C/text%3E%3C/svg%3E") 8 8, crosshair; }
-.paint__shape { width: 30px; padding: 4px 0; font-size: 15px; line-height: 1; text-align: center; }
+@media (max-width: 600px) {
+  .paint {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "colors actions" "rail rail" "canvas canvas";
+  }
+  .paint__lbl { display: none; }
+  .paint__colors { gap: 4px; padding: 6px; }
+  .paint__colors .swatch { width: 24px; height: 24px; }
+  .paint__actions { gap: 4px; padding: 6px; }
+  .paint .btn--icon { padding: 3px 7px; font-size: 13px; }
+  .paint__rail { display: flex; gap: 6px; padding: 6px; border-bottom: 1.5px solid var(--ink); }
+  .paint__rail .seg { flex: 3; }
+  .paint__rail .seg:nth-child(2) { flex: 4; }
+  .paint__rail .seg__btn { flex: 1; min-width: 0; height: 34px; padding: 0; display: grid; place-items: center; font-size: 15px; }
+}
 
 /* 앱 불러오는 중 */
 .app-loading {
@@ -358,21 +399,27 @@ body.is-dragging iframe { pointer-events: none; }
 }
 @keyframes app-loading { to { background-position: 22px 0; } }
 
-/* 픽셀아트 */
-.pixel { position: relative; display: flex; flex-direction: column; height: 100%; }
-.pixel__bar {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px;
+/* 픽셀아트
+   데스크톱: 위 줄 = 색 + 되돌리기·지우기·저장, 그 아래 밑그림 줄, 왼쪽 도구 막대 + 판.
+   휴대폰(아래 600px 규칙): 색 / 도구·크기 + 저장 / 밑그림 줄 / 판 / 방향키 */
+.pixel {
+  position: relative; height: 100%; display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "palette palette actions" "trace trace trace" "rail stage stage" "pad pad pad";
+}
+.pixel__palette {
+  grid-area: palette; display: grid; grid-template-columns: repeat(16, minmax(0, 18px)); gap: 3px; align-content: center;
   padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
 }
-.pixel__palette { display: grid; grid-template-columns: repeat(16, 18px); gap: 3px; }
-.pixel__tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; }
-.seg__btn { padding: 3px 8px; font-size: 12px; font-weight: 700; cursor: pointer; border: 0; background: #fff; }
-.seg__btn + .seg__btn { border-left: 1.5px solid var(--ink); }
-.seg__btn.is-on { background: var(--mint); }
-.pixel__actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.pixel__palette .swatch { width: 18px; height: 18px; border-radius: 3px; }
-.pixel__stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; container-type: size; background: var(--desk); }
+.pixel__palette .swatch { width: auto; height: auto; aspect-ratio: 1; border-radius: 3px; }
+.pixel__actions {
+  grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  padding: 8px 10px; border-bottom: 1.5px solid var(--ink);
+}
+.pixel__rail { grid-area: rail; }
+.pixel__sizes .seg__btn { font-size: 12px; }
+.pixel__stage { grid-area: stage; min-height: 0; display: grid; place-items: center; padding: 12px; container-type: size; background: var(--desk); }
 .pixel__board {
   position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1;
   border: 1.5px solid var(--ink); box-shadow: var(--shadow); background: #fff; overflow: hidden;
@@ -380,21 +427,19 @@ body.is-dragging iframe { pointer-events: none; }
 .pixel__underlay { position: absolute; max-width: none; pointer-events: none; user-select: none; }
 .pixel__board canvas.is-picker { cursor: copy; }
 .pixel__board canvas.is-eraser { cursor: cell; }
-/* 도구가 늘어도 데스크톱 기본 창 폭에서 한 줄에 들어가게 살짝 좁혀요. */
-@media (min-width: 601px) { .pixel .seg__btn { padding: 3px 7px; } }
+/* 데스크톱에선 ✋ 가 도구 막대에 있어요. 휴대폰에선 밑그림 줄에 있어요. */
+/* −/＋ 는 휴대폰용이라 데스크톱 밑그림 줄에선 빼서 한 줄에 들어가게 해요 (데스크톱은 슬라이더·휠). */
+@media (min-width: 601px) { .pixel .pixel__tracemove, .pixel .pixel__step { display: none; } }
 /* 데스크톱 마우스: 도구 버튼 위 모서리에 좌클릭(왼쪽)·우클릭(오른쪽) 도구 꼬리표를 달아요. */
-.pixel__toolseg { overflow: visible; }
-.pixel__toolseg .seg__btn { position: relative; }
-.pixel__toolseg .seg__btn:first-child { border-radius: 4.5px 0 0 4.5px; }
-.pixel__toolseg .seg__btn:last-child { border-radius: 0 4.5px 4.5px 0; }
 .pixel__toolseg .seg__btn.is-right:not(.is-on) { background: #fbe4dc; }
+/* 꼬리표와 이모지가 겹치지 않게 도구 이모지를 살짝 아래로 */
+@media (min-width: 601px) { .pixel__toolseg .seg__btn { height: 36px; padding-top: 6px; } }
 .pixel__mb {
-  position: absolute; top: -8px; z-index: 1; padding: 0 3px;
-  font-size: 9px; font-weight: 700; line-height: 11px; color: #fff;
-  border: 1.5px solid var(--ink); border-radius: 4px; pointer-events: none;
+  position: absolute; top: 2px; padding: 0 2px; pointer-events: none;
+  font-size: 8px; font-weight: 700; line-height: 11px; color: #fff; border-radius: 3px;
 }
-.pixel__mb--l { left: -4px; background: var(--ink); }
-.pixel__mb--r { right: -4px; background: var(--accent); }
+.pixel__mb--l { left: 2px; background: var(--ink); }
+.pixel__mb--r { right: 2px; background: var(--accent); }
 @media (max-width: 600px), (pointer: coarse) {
   .pixel__mb { display: none; }
   .pixel__toolseg .seg__btn.is-right:not(.is-on) { background: #fff; }
@@ -403,7 +448,7 @@ body.is-dragging iframe { pointer-events: none; }
 .pixel__board canvas.is-move:active { cursor: grabbing; }
 .pixel__stage.is-drop .pixel__board { outline: 2px dashed var(--ink); outline-offset: 4px; }
 .pixel__trace {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  grid-area: trace; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
   padding: 6px 10px; border-bottom: 1.5px solid var(--ink); font-size: 12px;
 }
 .pixel__hint { color: var(--muted); }
@@ -419,7 +464,6 @@ body.is-dragging iframe { pointer-events: none; }
 }
 .pixel__step:disabled { opacity: 0.35; cursor: default; }
 .pixel__num { width: 34px; font-variant-numeric: tabular-nums; font-weight: 400; }
-.seg__btn:disabled { opacity: 0.4; cursor: default; }
 .pixel__trace .btn.is-on { background: var(--mint); }
 .pixel__select {
   font: inherit; font-size: 12px; font-weight: 700; padding: 2px 4px; cursor: pointer;
@@ -444,7 +488,7 @@ body.is-dragging iframe { pointer-events: none; }
   outline: 2px solid var(--ink); box-shadow: 0 0 0 3.5px #fff;
 }
 .pixel__pad {
-  flex: none; align-items: center; justify-content: center; gap: 28px;
+  grid-area: pad; align-items: center; justify-content: center; gap: 28px;
   padding: 8px 10px 10px; border-top: 1.5px solid var(--ink);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
 }
@@ -479,22 +523,21 @@ body.is-dragging iframe { pointer-events: none; }
   .pixel__pad { display: flex; }
   .pixel__cursor { display: block; }
 }
-.pixel__row { display: contents; }
-@media (max-width: 820px) {
-  .pixel__palette { grid-template-columns: repeat(8, 18px); }
-}
 /* 휴대폰: 막대를 얇게 줄여 캔버스를 크게. 도구는 이모지만 보여요. */
 @media (max-width: 600px) {
-  .pixel__lbl, .pixel__hint { display: none; }
+  .pixel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "palette palette" "rail actions" "trace trace" "stage stage" "pad pad";
+  }
+  .pixel__lbl, .pixel__hint, .pixel__railmove { display: none; }
   .pixel__ico { display: inline; }
-  .pixel__bar { gap: 6px; padding: 6px; flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
-  .pixel__palette { width: 100%; grid-template-columns: repeat(16, 1fr); gap: 2px; }
-  .pixel__palette .swatch { width: auto; height: auto; aspect-ratio: 1; border-radius: 2px; }
-  .pixel__tools, .pixel__actions { flex-wrap: nowrap; }
-  .pixel__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .pixel__tools { gap: 6px; }
-  .pixel__actions { gap: 4px; }
+  .pixel__palette { grid-template-columns: repeat(16, 1fr); gap: 2px; padding: 6px 6px 0; border-bottom: 0; }
+  .pixel__palette .swatch { border-radius: 2px; }
+  .pixel__rail { display: flex; align-items: center; gap: 6px; padding: 6px; border-bottom: 1.5px solid var(--ink); }
+  .pixel__actions { gap: 4px; padding: 6px; }
   .seg__btn { padding: 4px 7px; font-size: 13px; }
+  .pixel__sizes .seg__btn { font-size: 13px; }
   .pixel .btn--icon { padding: 3px 7px; font-size: 13px; }
   .pixel__trace { gap: 6px; padding: 5px 6px; }
   .pixel__opacity input { width: 44px; }
@@ -516,7 +559,7 @@ body.is-dragging iframe { pointer-events: none; }
   .pixel__keys { gap: 8px; }
   .seg__btn { padding: 4px 5px; }
   .pixel .btn--icon { padding: 3px 5px; }
-  .pixel__tools { gap: 4px; }
+  .pixel__rail { gap: 4px; }
 }
 
 /* 음악 플레이어 */

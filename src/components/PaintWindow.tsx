@@ -14,12 +14,32 @@ type Shape = "rect" | "ellipse" | "rectFill" | "ellipseFill";
 type Tool = "pen" | "eraser" | "bucket" | Shape;
 type Point = { x: number; y: number };
 
-const SHAPES: { id: Shape; label: string; icon: string }[] = [
-  { id: "rect", label: "사각형 (테두리)", icon: "▢" },
-  { id: "ellipse", label: "원 (테두리)", icon: "◯" },
-  { id: "rectFill", label: "사각형 (색칠)", icon: "■" },
-  { id: "ellipseFill", label: "원 (색칠)", icon: "●" },
+const TOOLS: { id: "pen" | "eraser" | "bucket"; label: string; icon: string; title: string }[] = [
+  { id: "pen", label: "펜", icon: "✏️", title: "펜" },
+  { id: "eraser", label: "지우개", icon: "🧽", title: "지우개" },
+  { id: "bucket", label: "채우기", icon: "🪣", title: "채우기 · 누른 곳과 이어진 같은 색 영역을 칠해요" },
 ];
+
+const SHAPES: { id: Shape; label: string }[] = [
+  { id: "rect", label: "사각형 (테두리)" },
+  { id: "ellipse", label: "원 (테두리)" },
+  { id: "rectFill", label: "사각형 (색칠)" },
+  { id: "ellipseFill", label: "원 (색칠)" },
+];
+
+// 글꼴마다 ▢ ◯ 크기가 달라서 도형 아이콘은 같은 크기로 직접 그려요.
+const ShapeIcon = ({ shape }: { shape: Shape }) => {
+  const fill = shape === "rectFill" || shape === "ellipseFill" ? "currentColor" : "none";
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+      {shape === "rect" || shape === "rectFill" ? (
+        <rect x="1.75" y="1.75" width="10.5" height="10.5" rx="1" fill={fill} stroke="currentColor" strokeWidth="1.5" />
+      ) : (
+        <circle cx="7" cy="7" r="5.5" fill={fill} stroke="currentColor" strokeWidth="1.5" />
+      )}
+    </svg>
+  );
+};
 
 const isShape = (t: Tool): t is Shape => t !== "pen" && t !== "eraser" && t !== "bucket";
 
@@ -156,67 +176,56 @@ export default function PaintWindow() {
 
   return (
     <div className="paint">
-      <div className="paint__tools" role="toolbar" aria-label="그림판 도구">
-        <div className="paint__group">
-          <button className={`paint__tool ${tool === "pen" ? "is-on" : ""}`} onClick={() => setTool("pen")} aria-pressed={tool === "pen"}>
-            ✏️ 펜
-          </button>
-          <button className={`paint__tool ${tool === "eraser" ? "is-on" : ""}`} onClick={() => setTool("eraser")} aria-pressed={tool === "eraser"}>
-            🧽 지우개
-          </button>
-          <button
-            className={`paint__tool ${tool === "bucket" ? "is-on" : ""}`}
-            onClick={() => setTool("bucket")}
-            aria-pressed={tool === "bucket"}
-            title="페인트 버킷 · 누른 곳과 이어진 같은 색 영역을 칠해요"
-          >
-            🪣 채우기
-          </button>
+      {/* 데스크톱: 위 줄 = 색 + 되돌리기·지우기·저장, 왼쪽 도구 막대. 휴대폰: 색·저장 / 도구 한 줄 */}
+      <Swatches
+        className="paint__colors"
+        colors={COLORS}
+        selected={tool === "eraser" ? null : color}
+        onPick={(c) => {
+          setColor(c);
+          if (tool === "eraser") setTool("pen");
+        }}
+      />
+      <div className="paint__actions">
+        <button className="btn btn--icon btn--undo" onClick={undo} disabled={!canUndo} aria-label="되돌리기" title="되돌리기">
+          ↶
+        </button>
+        <button className="btn btn--icon" onClick={() => setConfirmClear(true)} aria-label="전부 지우기" title="전부 지우기">
+          🗑
+        </button>
+        <button className="btn btn--icon btn--primary" onClick={save} aria-label="PNG 저장" title="PNG 저장">
+          💾<span className="paint__lbl"> PNG 저장</span>
+        </button>
+      </div>
+      <div className="rail paint__rail" role="toolbar" aria-label="그림판 도구">
+        <div className="seg" role="radiogroup" aria-label="도구">
+          {TOOLS.map((t) => (
+            <button key={t.id} role="radio" aria-checked={tool === t.id} className={`seg__btn ${tool === t.id ? "is-on" : ""}`} onClick={() => setTool(t.id)} aria-label={t.label} title={t.title}>
+              {t.icon}
+            </button>
+          ))}
         </div>
-
-        <div className="paint__group" aria-label="도형">
+        <div className="seg" role="radiogroup" aria-label="도형">
           {SHAPES.map((sh) => (
             <button
               key={sh.id}
-              className={`paint__tool paint__shape ${tool === sh.id ? "is-on" : ""}`}
+              role="radio"
+              aria-checked={tool === sh.id}
+              className={`seg__btn ${tool === sh.id ? "is-on" : ""}`}
               onClick={() => setTool(sh.id)}
-              aria-pressed={tool === sh.id}
               aria-label={sh.label}
               title={`${sh.label} · Shift를 누르고 그리면 정사각형/정원`}
             >
-              {sh.icon}
+              <ShapeIcon shape={sh.id} />
             </button>
           ))}
         </div>
-
-        <Swatches
-          className="paint__group"
-          colors={COLORS}
-          selected={tool === "eraser" ? null : color}
-          onPick={(c) => {
-            setColor(c);
-            if (tool === "eraser") setTool("pen");
-          }}
-        />
-
-        <div className="paint__group" aria-label="굵기">
+        <div className="seg" role="radiogroup" aria-label="굵기">
           {SIZES.map((s) => (
-            <button key={s} className={`paint__size ${size === s ? "is-on" : ""}`} onClick={() => setSize(s)} aria-label={`굵기 ${s}`}>
+            <button key={s} role="radio" aria-checked={size === s} className={`seg__btn paint__size ${size === s ? "is-on" : ""}`} onClick={() => setSize(s)} aria-label={`굵기 ${s}`} title={`굵기 ${s}`}>
               <span style={{ width: Math.min(s, 16), height: Math.min(s, 16) }} />
             </button>
           ))}
-        </div>
-
-        <div className="paint__group paint__group--end">
-          <button className="btn btn--icon" onClick={undo} disabled={!canUndo}>
-            ↶ 되돌리기
-          </button>
-          <button className="btn btn--icon" onClick={() => setConfirmClear(true)}>
-            전체 지우기
-          </button>
-          <button className="btn btn--icon btn--primary" onClick={save}>
-            PNG 저장
-          </button>
         </div>
       </div>
 
@@ -233,7 +242,7 @@ export default function PaintWindow() {
       </div>
       {confirmClear && (
         <ConfirmModal
-          title="전체 지우기"
+          title="전부 지우기"
           confirmLabel="지우기"
           onConfirm={() => {
             clear(BG);
