@@ -54,7 +54,7 @@ export const HEIGHT: Record<Kind, number> = { brick: 3, plate: 1, tile: 1 };
 export type Piece = { kind: Kind; w: number; d: number; x: number; y: number; z: number; color: string };
 // 지금 손에 든 블록 (돌리기 전 크기)
 export type Spec = { kind: Kind; w: number; d: number; color: string };
-export type Tool = "place" | "remove" | "paint" | "pick";
+export type Tool = "place" | "select" | "remove" | "paint" | "pick";
 
 type Placed = Piece & { id: number; group: Group; mesh: Mesh };
 type Action =
@@ -62,7 +62,14 @@ type Action =
   | { t: "remove"; piece: Piece }
   | { t: "paint"; piece: Piece; from: string }
   | { t: "clear"; pieces: Piece[] }
-  | { t: "size"; from: number; to: number; before: Piece[] };
+  | { t: "size"; from: number; to: number; before: Piece[] }
+  // 여러 블록을 한 번에 빼고 넣기 (옮기기, 선택 지우기)
+  | { t: "swap"; remove: Piece[]; add: Piece[] }
+  // 작품 파일 불러오기
+  | { t: "replace"; from: Saved; to: Saved };
+
+// 선택한 블록을 끄는 중
+type Drag = { sel: Placed[]; grabX: number; grabZ: number; dx: number; dy: number; dz: number; started: boolean };
 
 // 저장 형식: 바닥판 크기 + 블록들
 export type Saved = { n: number; pieces: Piece[] };
@@ -116,12 +123,20 @@ export class Builder {
   private hovered: Placed | null = null;
   private fadeMat = new MeshPhongMaterial({ transparent: true, opacity: 0.3, depthWrite: false });
   private lastAim: Vector2 | null = null;
+  // 선택 도구: 고른 블록들(주황 테두리)과 끌기 상태
+  private selected = new Set<number>();
+  private selBoxes = new Group();
+  private selMat = new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
+  private tints = new Map<string, MeshPhongMaterial>(); // 고른 블록은 살짝 주황빛
+  private drag: Drag | null = null;
+  private below = false;
 
   private queued = 0;
   private framed = false;
 
   onChange: (count: number, canUndo: boolean) => void = () => {};
   onPick: (spec: Spec, rotated: boolean) => void = () => {};
+  onSelect: (count: number) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -147,17 +162,19 @@ export class Builder {
     );
     this.hoverBox.renderOrder = 10;
     this.hoverBox.visible = false;
-    this.scene.add(this.hoverBox);
+    this.scene.add(this.hoverBox, this.selBoxes);
 
     this.camera.position.set(26, 30, 36);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, 0, 0);
     this.controls.minDistance = 6;
     this.controls.maxDistance = 3 * MAX_N;
-    this.controls.maxPolarAngle = Math.PI * 0.47; // 바닥판 밑으로는 못 가요
-    // 왼쪽 끌기 = 돌려보기, 오른쪽 끌기 = 옮기기. 휠 누르기는 블록 돌리기에 써서 비워 둬요 (확대는 휠 굴리기).
-    this.controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: null, RIGHT: MOUSE.PAN };
+    // 바닥판 밑으로도 돌아가서 볼 수 있어요. 밑에서 볼 땐 바닥판이 반투명해져요.
+    // 휠 끌기 = 돌려보기, 오른쪽 끌기 = 화면 옮기기, 휠 굴리기 = 확대. 왼쪽은 놓기·선택·옮기기에 써요.
+    // (휠을 짧게 누르기만 하면 블록 돌리기 — BlocksWindow 에서 처리)
+    this.controls.mouseButtons = { LEFT: null, MIDDLE: MOUSE.ROTATE, RIGHT: MOUSE.PAN };
     this.controls.addEventListener("change", () => {
+      this.updateBelow();
       // 돌려보는 동안에는 미리보기 위치를 다시 맞춰요.
       if (this.lastAim) this.updateHover(this.lastAim.x, this.lastAim.y);
       this.render();
@@ -186,7 +203,123 @@ export class Builder {
 
   setTool(t: Tool) {
     this.tool = t;
+    if (t !== "select") this.setSelection([]);
     this.refreshHover();
+  }
+
+  // ---- 선택 도구 ----
+
+  // 누른 곳의 블록을 골라요. Shift 면 더하거나 빼요. 끌어서 옮길 준비가 되면 true.
+  selectDown(x: number, y: number, shift: boolean): boolean {
+    const hit = this.hitAt(x, y);
+    const p = hit && this.byMesh.get(hit.object as Mesh);
+    if (!hit || !p) {
+      if (!shift) this.setSelection([]);
+      return false;
+    }
+    if (shift) {
+      const ids = new Set(this.selected);
+      if (ids.has(p.id)) ids.delete(p.id);
+      else ids.add(p.id);
+      this.setSelection([...ids]);
+      return false;
+    }
+    if (!this.selected.has(p.id)) this.setSelection([p.id]);
+    const n = this.n;
+    this.drag = {
+      sel: this.selection(),
+      grabX: Math.floor(hit.point.x + n / 2),
+      grabZ: Math.floor(hit.point.z + n / 2),
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      started: false,
+    };
+    return true;
+  }
+
+  // 끄는 동안: 가리킨 칸으로 고른 블록들을 통째로 옮겨 보여 줘요 (놓기와 같은 규칙으로 얹혀요).
+  dragMove(x: number, y: number) {
+    const d = this.drag;
+    if (!d) return;
+    if (!d.started) {
+      d.started = true;
+      this.unhover();
+      this.hoverBox.visible = false;
+      for (const p of d.sel) this.eachCell(p, (k) => this.cells.delete(k));
+    }
+    this.ray.setFromCamera(new Vector2(x, y), this.camera);
+    const ids = new Set(d.sel.map((p) => p.id));
+    const others = [...this.byMesh.entries()].filter(([, p]) => !ids.has(p.id)).map(([m]) => m);
+    const targets: Mesh[] = this.below ? others : [this.base, ...others];
+    const hit = this.ray.intersectObjects(targets, false)[0];
+    if (!hit) return;
+    const pt = hit.point.clone().addScaledVector(hit.face?.normal ?? new Vector3(0, 1, 0), 0.02);
+    const n = this.n;
+    const minX = Math.min(...d.sel.map((p) => p.x));
+    const minZ = Math.min(...d.sel.map((p) => p.z));
+    const maxX = Math.max(...d.sel.map((p) => p.x + p.w));
+    const maxZ = Math.max(...d.sel.map((p) => p.z + p.d));
+    const minY = Math.min(...d.sel.map((p) => p.y));
+    const dx = Math.min(n - maxX, Math.max(-minX, Math.floor(pt.x + n / 2) - d.grabX));
+    const dz = Math.min(n - maxZ, Math.max(-minZ, Math.floor(pt.z + n / 2) - d.grabZ));
+    const dy = this.settle(d.sel, dx, dz, Math.max(0, Math.floor(pt.y / PLATE)) - minY);
+    if (dy === null) return;
+    d.dx = dx;
+    d.dy = dy;
+    d.dz = dz;
+    for (const p of d.sel) p.group.position.copy(this.worldOf({ x: p.x + dx, y: p.y + dy, z: p.z + dz }));
+    this.drawSelection();
+    this.render();
+  }
+
+  // 손을 떼면 옮긴 자리에 끼워요 (되돌리기 가능).
+  dragEnd(commit = true) {
+    const d = this.drag;
+    this.drag = null;
+    if (!d || !d.started) return;
+    for (const p of d.sel) {
+      p.group.position.copy(this.worldOf(p));
+      this.eachCell(p, (k) => this.cells.set(k, p.id));
+    }
+    if (commit && (d.dx || d.dy || d.dz)) this.moveSelection(d.sel, d.dx, d.dy, d.dz);
+    else {
+      this.drawSelection();
+      this.render();
+    }
+  }
+
+  // 방향키: 화면에서 보이는 방향으로 한 칸씩 옮겨요.
+  nudge(dir: "up" | "down" | "left" | "right") {
+    const sel = this.selection();
+    if (!sel.length) return;
+    const f = new Vector3();
+    this.camera.getWorldDirection(f);
+    // 카메라가 보는 방향을 x·z 축 중 가까운 쪽으로 맞춰요.
+    const fwd = Math.abs(f.x) > Math.abs(f.z) ? { x: Math.sign(f.x), z: 0 } : { x: 0, z: Math.sign(f.z) };
+    const right = { x: -fwd.z, z: fwd.x };
+    const v = dir === "up" ? fwd : dir === "down" ? { x: -fwd.x, z: -fwd.z } : dir === "right" ? right : { x: -right.x, z: -right.z };
+    const n = this.n;
+    if (sel.some((p) => p.x + v.x < 0 || p.z + v.z < 0 || p.x + p.w + v.x > n || p.z + p.d + v.z > n)) return;
+    for (const p of sel) this.eachCell(p, (k) => this.cells.delete(k));
+    const dy = this.settle(sel, v.x, v.z, 0);
+    for (const p of sel) this.eachCell(p, (k) => this.cells.set(k, p.id));
+    if (dy !== null) this.moveSelection(sel, v.x, dy, v.z);
+  }
+
+  deleteSelection() {
+    const sel = this.selection();
+    if (!sel.length) return;
+    this.apply({ t: "swap", remove: sel.map((p) => this.plain(p)), add: [] });
+  }
+
+  clearSelection() {
+    this.setSelection([]);
+  }
+
+  // 화면 돌려보기를 잠시 막아요 (손가락으로 블록을 끄는 동안)
+  lockView(lock: boolean) {
+    this.controls.enabled = !lock;
   }
 
   setSpec(spec: Spec) {
@@ -264,6 +397,11 @@ export class Builder {
     else if (a.t === "remove") this.addPiece(a.piece);
     else if (a.t === "paint") this.paintPiece(a.piece, a.from);
     else if (a.t === "size") this.reshape(a.from, a.before);
+    else if (a.t === "swap") {
+      for (const p of a.add) this.removePiece(p);
+      for (const p of a.remove) this.addPiece(p);
+      this.selectPieces(a.remove);
+    } else if (a.t === "replace") this.reshape(a.from.n, a.from.pieces);
     else for (const p of a.pieces) this.addPiece(p);
     this.changed();
   }
@@ -284,6 +422,13 @@ export class Builder {
     return { n: this.n, pieces: this.pieces() };
   }
 
+  // 작품 파일 불러오기 (지금 작품은 ↶ 로 되돌릴 수 있어요)
+  importSaved(data: Saved) {
+    const n = PLATE_SIZES.includes(data.n as (typeof PLATE_SIZES)[number]) ? data.n : DEFAULT_SIZE;
+    this.setSelection([]);
+    this.apply({ t: "replace", from: this.save(), to: { n, pieces: data.pieces.filter((p) => isPiece(p, n)) } });
+  }
+
   pieces(): Piece[] {
     return [...this.placed.values()].map((p) => this.plain(p));
   }
@@ -295,6 +440,7 @@ export class Builder {
     const h = this.hoverBox.visible;
     if (this.ghost) this.ghost.visible = false;
     this.hoverBox.visible = false;
+    this.selBoxes.visible = false;
     this.renderer.render(this.scene, this.camera);
     const src = this.renderer.domElement;
     const out = document.createElement("canvas");
@@ -303,6 +449,7 @@ export class Builder {
     out.getContext("2d")!.drawImage(src, 0, 0);
     if (this.ghost) this.ghost.visible = !!g;
     this.hoverBox.visible = h;
+    this.selBoxes.visible = true;
     if (this.lastAim) this.updateHover(this.lastAim.x, this.lastAim.y);
     this.render();
     return out;
@@ -316,8 +463,10 @@ export class Builder {
       edges.dispose();
     }
     for (const m of this.mats.values()) m.dispose();
+    for (const m of this.tints.values()) m.dispose();
     this.ghostMat.dispose();
     this.fadeMat.dispose();
+    this.selMat.dispose();
     this.edgeMat.dispose();
     for (const o of this.plate.children) {
       if (o instanceof InstancedMesh) o.dispose();
@@ -341,6 +490,9 @@ export class Builder {
   }
 
   private changed() {
+    const alive = [...this.selected].filter((id) => this.placed.has(id));
+    if (alive.length !== this.selected.size) this.setSelection(alive);
+    else this.drawSelection();
     if (this.lastAim) this.updateHover(this.lastAim.x, this.lastAim.y);
     this.render();
     this.onChange(this.placed.size, this.history.length > 0);
@@ -351,6 +503,11 @@ export class Builder {
     else if (a.t === "remove") this.removePiece(a.piece);
     else if (a.t === "paint") this.paintPiece(a.piece, this.spec.color);
     else if (a.t === "size") this.reshape(a.to, this.shifted(a.before, a.from, a.to));
+    else if (a.t === "swap") {
+      for (const p of a.remove) this.removePiece(p);
+      for (const p of a.add) this.addPiece(p);
+      this.selectPieces(a.add);
+    } else if (a.t === "replace") this.reshape(a.to.n, a.to.pieces);
     else for (const p of a.pieces) this.removePiece(p);
     this.history.push(a);
     if (this.history.length > MAX_UNDO) this.history.shift();
@@ -378,6 +535,19 @@ export class Builder {
       this.geos.set(k, s);
     }
     return s;
+  }
+
+  private tint(color: string) {
+    let m = this.tints.get(color);
+    if (!m) {
+      m = new MeshPhongMaterial({ color, shininess: 60, specular: 0x222222, emissive: ACCENT, emissiveIntensity: 0.35 });
+      this.tints.set(color, m);
+    }
+    return m;
+  }
+
+  private matFor(p: Placed) {
+    return this.selected.has(p.id) ? this.tint(p.color) : this.mat(p.color);
   }
 
   private mat(color: string) {
@@ -432,7 +602,7 @@ export class Builder {
     const p = this.find(piece);
     if (!p) return;
     p.color = color;
-    p.mesh.material = this.mat(color);
+    p.mesh.material = this.matFor(p);
   }
 
   private collides(x: number, z: number, w: number, d: number, y: number, h: number) {
@@ -456,8 +626,20 @@ export class Builder {
 
   private hitAt(x: number, y: number): Intersection | null {
     this.ray.setFromCamera(new Vector2(x, y), this.camera);
-    const targets: Mesh[] = [this.base, ...this.byMesh.keys()];
+    // 밑에서 볼 때는 반투명한 바닥판을 지나 블록을 바로 가리켜요.
+    const targets: Mesh[] = this.below ? [...this.byMesh.keys()] : [this.base, ...this.byMesh.keys()];
     return this.ray.intersectObjects(targets, false)[0] ?? null;
+  }
+
+  // 카메라가 바닥판보다 아래로 가면 판을 반투명하게 해서 블록 밑면이 보이게 해요.
+  private updateBelow() {
+    const below = this.camera.position.y < 0;
+    if (below === this.below) return;
+    this.below = below;
+    this.baseMat.transparent = below;
+    this.baseMat.opacity = below ? 0.22 : 1;
+    this.baseMat.depthWrite = !below;
+    this.baseMat.needsUpdate = true;
   }
 
   // 가리킨 곳에 지금 블록을 놓으면 어디에 끼워지는지
@@ -559,6 +741,57 @@ export class Builder {
       .filter((p) => p.x >= 0 && p.z >= 0 && p.x + p.w <= to && p.z + p.d <= to);
   }
 
+  private selection(): Placed[] {
+    return [...this.selected].map((id) => this.placed.get(id)).filter((p): p is Placed => !!p);
+  }
+
+  private setSelection(ids: number[]) {
+    const same = ids.length === this.selected.size && ids.every((id) => this.selected.has(id));
+    this.selected = new Set(ids);
+    this.drawSelection();
+    this.render();
+    if (!same) this.onSelect(this.selected.size);
+  }
+
+  private selectPieces(pieces: Piece[]) {
+    if (this.tool !== "select") return;
+    this.setSelection(pieces.map((p) => this.find(p)?.id).filter((id): id is number => !!id));
+  }
+
+  // 고른 블록마다 주황 테두리 상자
+  private drawSelection() {
+    for (const p of this.placed.values()) if (p !== this.hovered) p.mesh.material = this.matFor(p);
+    const boxes = this.selBoxes.children as LineSegments[];
+    const sel = this.selection();
+    while (boxes.length < sel.length) this.selBoxes.add(Object.assign(new LineSegments(this.hoverBox.geometry, this.selMat), { renderOrder: 11 }));
+    boxes.forEach((b, i) => (b.visible = i < sel.length));
+    sel.forEach((p, i) => {
+      const h = HEIGHT[p.kind] * PLATE + (p.kind === "tile" ? 0 : STUD_H);
+      const b = boxes[i];
+      b.scale.set(p.w + 0.12, h + 0.12, p.d + 0.12);
+      b.position.copy(p.group.position).add(new Vector3(p.w / 2, h / 2, p.d / 2));
+    });
+  }
+
+  // 고른 블록들을 (dx, dz) 만큼 옮겼을 때 끼워질 높이 변화. 판 위로 너무 높으면 null.
+  // (고른 블록의 칸은 미리 cells 에서 빼 두고 불러요)
+  private settle(sel: Placed[], dx: number, dz: number, dy0: number): number | null {
+    const minY = Math.min(...sel.map((p) => p.y));
+    let dy = Math.max(-minY, dy0);
+    const hits = (dy: number) => sel.some((p) => this.collides(p.x + dx, p.z + dz, p.w, p.d, p.y + dy, HEIGHT[p.kind]));
+    const held = (dy: number) => sel.some((p) => this.attached(p.x + dx, p.z + dz, p.w, p.d, p.y + dy, HEIGHT[p.kind]));
+    while (hits(dy)) dy++;
+    while (minY + dy > 0 && !held(dy) && !hits(dy - 1)) dy--;
+    if (sel.some((p) => p.y + dy + HEIGHT[p.kind] > MAX_LEVEL)) return null;
+    return dy;
+  }
+
+  private moveSelection(sel: Placed[], dx: number, dy: number, dz: number) {
+    const before = sel.map((p) => this.plain(p));
+    const after = before.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy, z: p.z + dz }));
+    this.apply({ t: "swap", remove: before, add: after });
+  }
+
   private rebuildGhost() {
     if (this.ghost) this.scene.remove(this.ghost);
     const { w, d } = this.footprint();
@@ -583,12 +816,13 @@ export class Builder {
 
   private unhover() {
     const h = this.hovered;
-    if (h) h.mesh.material = this.mat(h.color);
+    if (h) h.mesh.material = this.matFor(h);
     this.hovered = null;
   }
 
   private updateHover(x: number, y: number) {
     this.unhover();
+    if (this.drag?.started) return;
     const hit = this.hitAt(x, y);
     if (this.ghost) this.ghost.visible = false;
     this.hoverBox.visible = false;

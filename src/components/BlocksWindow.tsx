@@ -19,6 +19,7 @@ const SIZES: [number, number][] = [
 
 const TOOLS: { id: Tool; icon: string; label: string; title: string }[] = [
   { id: "place", icon: "🧱", label: "놓기", title: "놓기 · 누른 곳에 블록을 끼워요" },
+  { id: "select", icon: "👆", label: "선택", title: "선택 · 눌러서 고르고 끌어서 옮겨요 (Shift+클릭으로 여러 개)" },
   { id: "remove", icon: "🧽", label: "빼기", title: "빼기 · 누른 블록을 빼요 (데스크톱은 우클릭도 빼기)" },
   { id: "paint", icon: "🪣", label: "칠하기", title: "칠하기 · 누른 블록을 지금 색으로 바꿔요" },
   { id: "pick", icon: "💧", label: "스포이드", title: "스포이드 · 누른 블록의 모양과 색을 집어요" },
@@ -63,7 +64,10 @@ export default function BlocksWindow({ active }: { active: boolean }) {
   const viewRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const builder = useRef<Builder | null>(null);
-  const press = useRef<{ id: number; x: number; y: number; button: number; multi: boolean } | null>(null);
+  // 누른 손가락·버튼. armed: 선택 도구에서 고른 블록을 끌 준비가 됨. moved: 6px 넘게 움직임.
+  const press = useRef<{ id: number; x: number; y: number; button: number; multi: boolean; armed: boolean; moved: boolean } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Set<number>());
 
   const [tool, setTool] = useState<Tool>("place");
@@ -78,6 +82,10 @@ export default function BlocksWindow({ active }: { active: boolean }) {
   // 판을 줄여서 빠지는 블록이 있을 때 확인: 바꿀 크기와 빠지는 블록 수
   const [confirmSize, setConfirmSize] = useState<{ to: number; lost: number } | null>(null);
   const [grid, setGrid] = useState(() => localStorage.getItem(GRID_KEY) === "1");
+  const [selCount, setSelCount] = useState(0);
+  const [menu, setMenu] = useState(false);
+  // 도움말 줄에 잠깐 띄우는 알림 (불러오기 결과 등)
+  const [note, setNote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [touch, setTouch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
 
@@ -100,6 +108,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
       setPlateN(b.plateSize());
       localStorage.setItem(SAVE_KEY, JSON.stringify(b.save()));
     };
+    b.onSelect = setSelCount;
     b.onPick = (spec, rot) => {
       setTool("place");
       setKind(spec.kind);
@@ -138,21 +147,48 @@ export default function BlocksWindow({ active }: { active: boolean }) {
     else b.setPlateSize(to);
   };
 
-  // 키보드: R 돌리기, Ctrl/⌘+Z 되돌리기. 맨 앞 창일 때만.
+  // 키보드: R 돌리기, Ctrl/⌘+Z 되돌리기. 고른 블록이 있으면 Delete 빼기, Esc 해제, 방향키 한 칸 옮기기.
+  // 맨 앞 창일 때만 받아요.
   useEffect(() => {
     if (!active) return;
     const down = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (document.querySelector(".blocks .modal")) return;
+      const b = builder.current;
       const k = e.key.toLowerCase();
-      if ((e.metaKey || e.ctrlKey) && k === "z") builder.current?.undo();
+      const arrows: Record<string, "up" | "down" | "left" | "right"> = { arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right" };
+      if ((e.metaKey || e.ctrlKey) && k === "z") b?.undo();
       else if (k === "r" && !e.metaKey && !e.ctrlKey) setRotated((r) => !r);
+      else if (selCount && (k === "delete" || k === "backspace")) b?.deleteSelection();
+      else if (selCount && k === "escape") b?.clearSelection();
+      else if (selCount && arrows[k]) b?.nudge(arrows[k]);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
-  }, [active]);
+  }, [active, selCount]);
+
+  // 저장 메뉴: 바깥을 누르거나 Esc 면 닫혀요.
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 3500);
+    return () => clearTimeout(t);
+  }, [note]);
 
   // 화면 위치 → -1~1 (위가 +1)
   const ndc = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -160,41 +196,114 @@ export default function BlocksWindow({ active }: { active: boolean }) {
     return { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) };
   };
 
-  // 끌면 돌려보기(우클릭 끌기는 옮기기), 거의 안 움직이고 떼면 지금 도구를 써요.
+  // 마우스: 휠 끌기 = 돌려보기, 우클릭 끌기 = 화면 옮기기 (OrbitControls 가 해요).
+  // 거의 안 움직이고 떼면: 왼쪽 = 지금 도구, 오른쪽 = 빼기, 휠 = 블록 돌리기.
+  // 선택 도구에서는 누르는 순간 블록을 고르고, 고른 블록을 끌면 옮겨요.
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    // 휠 누르기: 손에 든 블록을 90도 돌려요 (자동 스크롤 아이콘이 안 뜨게 막아요).
-    if (e.pointerType === "mouse" && e.button === 1) {
-      e.preventDefault();
-      setRotated((r) => !r);
-      return;
-    }
+    if (e.pointerType === "mouse" && e.button === 1) e.preventDefault(); // 자동 스크롤 아이콘 막기
     const isTouch = e.pointerType !== "mouse";
     if (isTouch !== touch) setTouch(isTouch);
     pointers.current.add(e.pointerId);
     if (pointers.current.size > 1) {
-      if (press.current) press.current.multi = true;
+      // 두 손가락이면 끌던 것도 그만두고 확대·옮기기만 해요.
+      const p = press.current;
+      if (p) {
+        p.multi = true;
+        if (p.armed) {
+          builder.current?.dragEnd(false);
+          builder.current?.lockView(false);
+          p.armed = false;
+        }
+      }
       return;
     }
-    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, multi: false };
+    let armed = false;
+    if (tool === "select" && e.button === 0) {
+      const { x, y } = ndc(e);
+      armed = !!builder.current?.selectDown(x, y, e.shiftKey);
+      // 손가락으로 고른 블록을 끌 때는 화면이 같이 돌지 않게 해요.
+      if (armed && isTouch) builder.current?.lockView(true);
+    }
+    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, multi: false, armed, moved: false };
+  };
+  const onMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const p = press.current;
+    if (p && p.id === e.pointerId) {
+      if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) p.moved = true;
+      if (p.armed && p.moved) builder.current?.dragMove(ndc(e).x, ndc(e).y);
+    }
+    if (e.pointerType === "mouse") builder.current?.aim(ndc(e));
   };
   const onUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     pointers.current.delete(e.pointerId);
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
-    if (p.multi || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) return;
+    if (p.armed) {
+      builder.current?.dragEnd();
+      builder.current?.lockView(false);
+      return;
+    }
+    if (p.multi || p.moved) return;
+    if (p.button === 1) {
+      setRotated((r) => !r);
+      return;
+    }
+    if (tool === "select" && p.button === 0) return; // 고르기는 누를 때 이미 했어요
     if (p.button !== 0 && p.button !== 2) return;
     const { x, y } = ndc(e);
     builder.current?.act(x, y, e.pointerType === "mouse" ? p.button : 0);
   };
   const onCancel = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     pointers.current.delete(e.pointerId);
-    if (press.current?.id === e.pointerId) press.current = null;
+    if (press.current?.id === e.pointerId) {
+      if (press.current.armed) {
+        builder.current?.dragEnd(false);
+        builder.current?.lockView(false);
+      }
+      press.current = null;
+    }
   };
 
-  const save = () => {
+  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+
+  const savePng = () => {
     const b = builder.current;
     if (b) downloadCanvasPng(b.snapshot(), "블록");
+    setMenu(false);
+  };
+
+  // 작품 파일: 판 크기와 블록 목록을 JSON 으로 저장해요. 불러오기로 그대로 되살려요.
+  const saveJson = () => {
+    const b = builder.current;
+    setMenu(false);
+    if (!b) return;
+    const data = { app: "yoon-apps/blocks", version: 1, ...b.save() };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `블록-${stamp()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const openJson = async (file: File) => {
+    try {
+      const v = JSON.parse(await file.text());
+      const pieces = Array.isArray(v) ? v : v?.pieces;
+      if (!Array.isArray(pieces)) throw new Error("no pieces");
+      const n = Array.isArray(v) ? DEFAULT_SIZE : Number(v.n) || DEFAULT_SIZE;
+      const ok = pieces.filter((p: unknown) => isPiece(p, n));
+      if (pieces.length && !ok.length) throw new Error("no valid pieces");
+      setTool("place");
+      builder.current?.importSaved({ n, pieces: ok });
+      const skipped = pieces.length - ok.length;
+      setNote(`「${file.name}」 불러옴 · 블록 ${ok.length}개${skipped ? ` (읽을 수 없는 ${skipped}개 뺌)` : ""} · ↶ 로 되돌릴 수 있어요`);
+    } catch {
+      setNote("작품 파일(JSON)을 읽을 수 없어요.");
+    }
   };
 
   return (
@@ -242,9 +351,49 @@ export default function BlocksWindow({ active }: { active: boolean }) {
         <button className="btn btn--icon" onClick={() => setConfirmClear(true)} disabled={!count} aria-label="전부 지우기" title="전부 지우기">
           🗑
         </button>
-        <button className="btn btn--icon btn--primary" onClick={save} aria-label="PNG 저장" title="지금 보이는 화면을 PNG로 저장">
-          💾<span className="paint__lbl"> PNG 저장</span>
-        </button>
+        <div className="blocks__save" ref={menuRef}>
+          <button
+            className="btn btn--icon btn--primary"
+            onClick={() => setMenu((m) => !m)}
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            aria-label="저장·불러오기"
+            title="저장·불러오기"
+          >
+            💾<span className="paint__lbl"> 저장 ▾</span>
+          </button>
+          {menu && (
+            <div className="blocks__menu" role="menu">
+              <button role="menuitem" onClick={savePng}>
+                🖼 그림으로 저장 <small>PNG</small>
+              </button>
+              <button role="menuitem" onClick={saveJson} disabled={!count}>
+                📄 작품 파일로 저장 <small>JSON</small>
+              </button>
+              <hr />
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  fileRef.current?.click();
+                }}
+              >
+                📂 작품 파일 불러오기…
+              </button>
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void openJson(f);
+            }}
+          />
+        </div>
       </div>
 
       <div className="rail blocks__rail" role="toolbar" aria-label="블록 도구">
@@ -304,13 +453,26 @@ export default function BlocksWindow({ active }: { active: boolean }) {
         </div>
       </div>
 
-      <div ref={viewRef} className={`blocks__view is-${tool}`}>
+      <div
+        ref={viewRef}
+        className={`blocks__view is-${tool}`}
+        // 작품 파일(JSON)을 끌어다 놓아도 불러와요.
+        onDragOver={(e) => {
+          if ([...e.dataTransfer.items].some((i) => i.kind === "file")) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          const f = e.dataTransfer.files[0];
+          if (!f) return;
+          e.preventDefault();
+          void openJson(f);
+        }}
+      >
         <canvas
           ref={canvasRef}
           onPointerDown={onDown}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
-          onPointerMove={(e) => e.pointerType === "mouse" && builder.current?.aim(ndc(e))}
+          onPointerMove={onMove}
           onPointerLeave={() => builder.current?.aim(null)}
           onContextMenu={(e) => e.preventDefault()}
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -320,10 +482,19 @@ export default function BlocksWindow({ active }: { active: boolean }) {
       </div>
 
       <p className="bricks__help blocks__help">
-        {touch
-          ? "탭: 지금 도구 · 끌기: 돌려보기 · 두 손가락: 확대"
-          : "클릭: 지금 도구 · 우클릭: 빼기 · 휠 누르기·R: 블록 돌리기 · 끌기: 돌려보기 · 우클릭 끌기: 옮기기 · 휠: 확대"}
-        <span className="blocks__count"> · 블록 {count}개</span>
+        {note ??
+          (tool === "select"
+            ? touch
+              ? "탭: 고르기 · 고른 블록 끌기: 옮기기 · 빈 곳 끌기: 돌려보기"
+              : "클릭: 고르기 · Shift+클릭: 여러 개 · 끌기: 옮기기 · 방향키: 한 칸 · Delete: 빼기 · Esc: 해제 · 휠 끌기: 돌려보기"
+            : touch
+              ? "탭: 지금 도구 · 끌기: 돌려보기 · 두 손가락: 확대"
+              : "클릭: 지금 도구 · 우클릭: 빼기 · 휠 끌기: 돌려보기 · 휠 누르기·R: 블록 돌리기 · 우클릭 끌기: 화면 옮기기 · 휠: 확대")}
+        {!note && (
+          <span className="blocks__count">
+            {" "}· 블록 {count}개{selCount ? ` · 고른 블록 ${selCount}개` : ""}
+          </span>
+        )}
       </p>
 
       {confirmSize && (
