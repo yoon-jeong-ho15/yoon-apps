@@ -620,10 +620,16 @@ body.is-dragging iframe { pointer-events: none; }
    데스크톱: 위 줄 = 색 + 되돌리기·지우기·저장, 왼쪽 도구 막대 + 3D 판, 아래 도움말. 휴대폰: 색·저장 / 도구 한 줄(옆으로 밀기) / 판 */
 .blocks {
   position: relative; height: 100%; display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "colors colors actions" "rail view view" "help help help";
+  grid-template-areas: "colors colors plate actions" "rail view view view" "help help help help";
 }
+.blocks__plate {
+  grid-area: plate; display: flex; align-items: center; gap: 6px;
+  padding: 8px 4px 8px 10px; border-bottom: 1.5px solid var(--ink); font-size: 12px;
+}
+.blocks__plate-lbl { color: var(--muted); }
+.blocks__plate .seg__btn { min-width: 30px; font-variant-numeric: tabular-nums; }
 .blocks__colors { flex-wrap: wrap; }
 .blocks__rail { grid-area: rail; }
 .blocks__sizes .seg__btn { font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -636,15 +642,17 @@ body.is-dragging iframe { pointer-events: none; }
 @media (max-width: 600px) {
   .blocks {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "colors actions" "rail rail" "view view" "help help";
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "colors actions" "rail rail" "plate plate" "view view" "help help";
   }
+  .blocks__plate { padding: 0 6px 6px; border-bottom: 1.5px solid var(--ink); }
+  .blocks__plate .seg__btn { height: 30px; padding: 0 10px; }
   .blocks .paint__colors { gap: 4px; padding: 6px; }
   .blocks .paint__colors .swatch { width: 22px; height: 22px; }
   .blocks .paint__actions { gap: 4px; padding: 6px; align-items: flex-start; }
   .blocks .btn--icon { padding: 3px 7px; font-size: 13px; }
   /* 휴대폰: 도구·돌리기·종류 한 줄, 크기 9개 한 줄 */
-  .blocks__rail { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1.5px solid var(--ink); }
+  .blocks__rail { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
   .blocks__rail .seg { flex: 1 1 auto; }
   .blocks__rail .seg__btn { flex: 1; min-width: 32px; height: 34px; padding: 0; display: grid; place-items: center; font-size: 15px; }
   .blocks__rail .blocks__sizes { flex-basis: 100%; }

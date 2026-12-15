@@ -12,9 +12,11 @@ import {
   LineSegments,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshPhongMaterial,
   PCFSoftShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   Raycaster,
   Scene,
   Vector2,
@@ -28,8 +30,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 // 블록 조립: 돌기(스터드)가 있는 블록을 바닥판 위에 끼워 쌓아요.
 // 모든 블록은 Three.js 기본 도형(상자 + 원기둥)으로 만들어요. 외부 에셋 없음.
 
-export const N = 32; // 바닥판 크기 (돌기 칸 수)
-const HALF = N / 2;
+// 바닥판 크기 (한 변의 돌기 수)
+export const PLATE_SIZES = [16, 32, 48] as const;
+export const DEFAULT_SIZE = 32;
+const MAX_N = 48;
 export const PLATE = 0.4; // 높이 한 칸 (얇은 판 하나). 브릭은 세 칸.
 const STUD_R = 0.3;
 const STUD_H = 0.18;
@@ -56,18 +60,22 @@ type Action =
   | { t: "add"; piece: Piece }
   | { t: "remove"; piece: Piece }
   | { t: "paint"; piece: Piece; from: string }
-  | { t: "clear"; pieces: Piece[] };
+  | { t: "clear"; pieces: Piece[] }
+  | { t: "size"; from: number; to: number; before: Piece[] };
+
+// 저장 형식: 바닥판 크기 + 블록들
+export type Saved = { n: number; pieces: Piece[] };
 
 const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
 const same = (a: Piece, b: Piece) => a.x === b.x && a.y === b.y && a.z === b.z && a.kind === b.kind && a.w === b.w && a.d === b.d;
 
-export function isPiece(v: unknown): v is Piece {
+export function isPiece(v: unknown, n = MAX_N): v is Piece {
   const p = v as Piece;
   return (
     !!p &&
     (p.kind === "brick" || p.kind === "plate" || p.kind === "tile") &&
     [p.w, p.d, p.x, p.y, p.z].every((n) => Number.isInteger(n) && n >= 0) &&
-    p.w >= 1 && p.d >= 1 && p.x + p.w <= N && p.z + p.d <= N && p.y + HEIGHT[p.kind] <= MAX_LEVEL &&
+    p.w >= 1 && p.d >= 1 && p.x + p.w <= n && p.z + p.d <= n && p.y + HEIGHT[p.kind] <= MAX_LEVEL &&
     typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color)
   );
 }
@@ -79,8 +87,14 @@ export class Builder {
   private controls: OrbitControls;
   private ray = new Raycaster();
 
-  private base: Mesh;
-  private baseStuds: InstancedMesh;
+  private n = DEFAULT_SIZE;
+  private sun: DirectionalLight;
+  // 바닥판(판·테두리·돌기·격자)은 크기를 바꿀 때마다 새로 만들어요.
+  private plate = new Group();
+  private base!: Mesh;
+  private baseMat = new MeshPhongMaterial({ color: BASE, shininess: 20 });
+  private grid!: Mesh;
+  private gridMat = new MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.3, depthWrite: false });
   private geos = new Map<string, { geo: BufferGeometry; edges: EdgesGeometry }>();
   private mats = new Map<string, MeshPhongMaterial>();
   private edgeMat = new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.35 });
@@ -116,37 +130,14 @@ export class Builder {
     this.scene.background = new Color(PAPER);
 
     this.scene.add(new HemisphereLight(0xffffff, 0xc9bfaa, 2.4));
-    const sun = new DirectionalLight(0xffffff, 1.9);
-    sun.position.set(14, 26, 10);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const s = sun.shadow.camera;
-    s.left = s.bottom = -HALF - 4;
-    s.right = s.top = HALF + 4;
-    s.near = 1;
-    s.far = 80;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.02;
-    this.scene.add(sun);
-
-    // 바닥판: 얇은 판 + 돌기 N×N 개
-    const baseMat = new MeshPhongMaterial({ color: BASE, shininess: 20 });
-    this.base = new Mesh(new BoxGeometry(N, 0.3, N), baseMat);
-    this.base.position.y = -0.15;
-    this.base.receiveShadow = true;
-    this.scene.add(this.base);
-    const baseEdges = new LineSegments(new EdgesGeometry(this.base.geometry), this.edgeMat);
-    baseEdges.position.copy(this.base.position);
-    this.scene.add(baseEdges);
-    this.baseStuds = new InstancedMesh(new CylinderGeometry(STUD_R, STUD_R, STUD_H, 16), baseMat, N * N);
-    const m = new Matrix4();
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) {
-        m.makeTranslation(i - HALF + 0.5, STUD_H / 2, j - HALF + 0.5);
-        this.baseStuds.setMatrixAt(i * N + j, m);
-      }
-    this.baseStuds.receiveShadow = true;
-    this.scene.add(this.baseStuds);
+    this.sun = new DirectionalLight(0xffffff, 1.9);
+    this.sun.position.set(14, 26, 10);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.02;
+    this.scene.add(this.sun);
+    this.scene.add(this.plate);
 
     // 빼기·칠하기·스포이드에서 가리키는 블록을 감싸는 상자
     this.hoverBox = new LineSegments(
@@ -161,7 +152,7 @@ export class Builder {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, 0, 0);
     this.controls.minDistance = 6;
-    this.controls.maxDistance = 90;
+    this.controls.maxDistance = 3 * MAX_N;
     this.controls.maxPolarAngle = Math.PI * 0.47; // 바닥판 밑으로는 못 가요
     this.controls.addEventListener("change", () => {
       // 돌려보는 동안에는 미리보기 위치를 다시 맞춰요.
@@ -169,6 +160,7 @@ export class Builder {
       this.render();
     });
     this.controls.update();
+    this.buildPlate();
     this.rebuildGhost();
   }
 
@@ -204,6 +196,27 @@ export class Builder {
     this.rotated = r;
     this.rebuildGhost();
     this.refreshHover();
+  }
+
+  plateSize() {
+    return this.n;
+  }
+
+  // 판 크기를 바꾸면 블록은 가운데를 기준으로 옮겨요. 이때 판 밖으로 나가는 블록 수.
+  lostIfResized(to: number) {
+    const all = this.pieces();
+    return all.length - this.shifted(all, this.n, to).length;
+  }
+
+  setPlateSize(to: number) {
+    if (to === this.n || !PLATE_SIZES.includes(to as (typeof PLATE_SIZES)[number])) return;
+    this.apply({ t: "size", from: this.n, to, before: this.pieces() });
+  }
+
+  // 2×2 칸마다 반투명 격자선
+  setGrid(on: boolean) {
+    this.grid.visible = on;
+    this.render();
   }
 
   // 마우스가 가리키는 곳 (화면 -1~1). null 이면 판 밖으로 나갔어요.
@@ -247,6 +260,7 @@ export class Builder {
     if (a.t === "add") this.removePiece(a.piece);
     else if (a.t === "remove") this.addPiece(a.piece);
     else if (a.t === "paint") this.paintPiece(a.piece, a.from);
+    else if (a.t === "size") this.reshape(a.from, a.before);
     else for (const p of a.pieces) this.addPiece(p);
     this.changed();
   }
@@ -256,10 +270,15 @@ export class Builder {
     this.apply({ t: "clear", pieces: this.pieces() });
   }
 
-  load(pieces: Piece[]) {
-    for (const p of pieces) if (isPiece(p) && !this.collides(p.x, p.z, p.w, p.d, p.y, HEIGHT[p.kind])) this.addPiece(p);
+  load(data: Saved) {
+    const n = PLATE_SIZES.includes(data.n as (typeof PLATE_SIZES)[number]) ? data.n : DEFAULT_SIZE;
+    this.reshape(n, data.pieces);
     this.history = [];
     this.changed();
+  }
+
+  save(): Saved {
+    return { n: this.n, pieces: this.pieces() };
   }
 
   pieces(): Piece[] {
@@ -297,10 +316,12 @@ export class Builder {
     this.ghostMat.dispose();
     this.fadeMat.dispose();
     this.edgeMat.dispose();
-    this.base.geometry.dispose();
-    (this.base.material as MeshPhongMaterial).dispose();
-    this.baseStuds.geometry.dispose();
-    this.baseStuds.dispose();
+    for (const o of this.plate.children) {
+      if (o instanceof InstancedMesh) o.dispose();
+      if (o instanceof Mesh || o instanceof LineSegments) o.geometry.dispose();
+    }
+    this.baseMat.dispose();
+    this.gridMat.dispose();
     this.hoverBox.geometry.dispose();
     (this.hoverBox.material as LineBasicMaterial).dispose();
     this.renderer.dispose();
@@ -326,6 +347,7 @@ export class Builder {
     if (a.t === "add") this.addPiece(a.piece);
     else if (a.t === "remove") this.removePiece(a.piece);
     else if (a.t === "paint") this.paintPiece(a.piece, this.spec.color);
+    else if (a.t === "size") this.reshape(a.to, this.shifted(a.before, a.from, a.to));
     else for (const p of a.pieces) this.removePiece(p);
     this.history.push(a);
     if (this.history.length > MAX_UNDO) this.history.shift();
@@ -365,7 +387,7 @@ export class Builder {
   }
 
   private worldOf(p: { x: number; y: number; z: number }) {
-    return new Vector3(p.x - HALF, p.y * PLATE, p.z - HALF);
+    return new Vector3(p.x - this.n / 2, p.y * PLATE, p.z - this.n / 2);
   }
 
   private eachCell(p: Piece, fn: (k: string) => void) {
@@ -424,7 +446,7 @@ export class Builder {
     return false;
   }
 
-  private size() {
+  private footprint() {
     const { w, d } = this.spec;
     return this.rotated ? { w: d, d: w } : { w, d };
   }
@@ -439,13 +461,14 @@ export class Builder {
   private candidate(hit: Intersection): Piece | null {
     const n = hit.face?.normal ?? new Vector3(0, 1, 0);
     const p = hit.point.clone().addScaledVector(n, 0.02);
-    const { w, d } = this.size();
+    const { w, d } = this.footprint();
     const kind = this.spec.kind;
     const h = HEIGHT[kind];
-    const cx = Math.floor(p.x + HALF);
-    const cz = Math.floor(p.z + HALF);
-    const x = Math.min(N - w, Math.max(0, cx - Math.floor((w - 1) / 2)));
-    const z = Math.min(N - d, Math.max(0, cz - Math.floor((d - 1) / 2)));
+    const size = this.n;
+    const cx = Math.floor(p.x + size / 2);
+    const cz = Math.floor(p.z + size / 2);
+    const x = Math.min(size - w, Math.max(0, cx - Math.floor((w - 1) / 2)));
+    const z = Math.min(size - d, Math.max(0, cz - Math.floor((d - 1) / 2)));
     let y = Math.max(0, Math.floor(p.y / PLATE));
 
     // 블록 밑면을 가리키면 그 밑에 매달아요.
@@ -461,9 +484,81 @@ export class Builder {
     return { kind, w, d, x, y, z, color: this.spec.color };
   }
 
+  // 바닥판: 얇은 판 + 테두리 + 돌기 n×n 개 + 2×2 격자
+  private buildPlate() {
+    const n = this.n;
+    const gridOn = this.grid?.visible ?? false;
+    for (const o of [...this.plate.children]) {
+      this.plate.remove(o);
+      if (o instanceof InstancedMesh) o.dispose();
+      if (o instanceof Mesh || o instanceof LineSegments) o.geometry.dispose();
+    }
+
+    this.base = new Mesh(new BoxGeometry(n, 0.3, n), this.baseMat);
+    this.base.position.y = -0.15;
+    this.base.receiveShadow = true;
+    const edges = new LineSegments(new EdgesGeometry(this.base.geometry), this.edgeMat);
+    edges.position.copy(this.base.position);
+
+    const studs = new InstancedMesh(new CylinderGeometry(STUD_R, STUD_R, STUD_H, 16), this.baseMat, n * n);
+    const m = new Matrix4();
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        m.makeTranslation(i - n / 2 + 0.5, STUD_H / 2, j - n / 2 + 0.5);
+        studs.setMatrixAt(i * n + j, m);
+      }
+    studs.receiveShadow = true;
+
+    // 격자: 돌기 사이 2칸마다 얇은 띠 (선은 1px로만 그려져서 띠로 그려요)
+    const strips: BufferGeometry[] = [];
+    const W = 0.02 + n / 400; // 판이 크면 멀리서 보니까 조금 굵게
+    for (let k = 0; k <= n; k += 2) {
+      const c = k - n / 2;
+      strips.push(new PlaneGeometry(W, n).rotateX(-Math.PI / 2).translate(c, 0.004, 0));
+      strips.push(new PlaneGeometry(n, W).rotateX(-Math.PI / 2).translate(0, 0.004, c));
+    }
+    this.grid = new Mesh(mergeGeometries(strips, false) ?? strips[0], this.gridMat);
+    for (const g of strips) if (g !== this.grid.geometry) g.dispose();
+    this.grid.renderOrder = 1;
+    this.grid.visible = gridOn;
+
+    this.plate.add(this.base, edges, studs, this.grid);
+
+    const sh = this.sun.shadow.camera;
+    sh.left = sh.bottom = -n / 2 - 4;
+    sh.right = sh.top = n / 2 + 4;
+    sh.near = 1;
+    sh.far = 40 + n * 1.5;
+    this.sun.position.set(14, 26, 10).multiplyScalar(Math.max(1, n / DEFAULT_SIZE));
+    sh.updateProjectionMatrix();
+  }
+
+  // 판 크기를 바꾸고 블록을 다시 놓아요. 카메라도 판 크기에 맞춰 멀어지거나 가까워져요.
+  private reshape(n: number, pieces: Piece[]) {
+    this.unhover();
+    for (const p of [...this.placed.values()]) this.removePiece(p);
+    const k = n / this.n;
+    this.n = n;
+    this.buildPlate();
+    for (const p of pieces) if (isPiece(p, n) && !this.collides(p.x, p.z, p.w, p.d, p.y, HEIGHT[p.kind])) this.addPiece(p);
+    if (k !== 1) {
+      const t = this.controls.target;
+      this.camera.position.sub(t).multiplyScalar(k).add(t);
+      this.controls.update();
+    }
+  }
+
+  // 가운데를 맞춰 옮긴 블록들 (판 밖으로 나가는 블록은 빠져요)
+  private shifted(pieces: Piece[], from: number, to: number): Piece[] {
+    const off = Math.floor((to - from) / 2);
+    return pieces
+      .map((p) => ({ ...p, x: p.x + off, z: p.z + off }))
+      .filter((p) => p.x >= 0 && p.z >= 0 && p.x + p.w <= to && p.z + p.d <= to);
+  }
+
   private rebuildGhost() {
     if (this.ghost) this.scene.remove(this.ghost);
-    const { w, d } = this.size();
+    const { w, d } = this.footprint();
     const { geo, edges } = this.shape(this.spec.kind, w, d);
     this.ghostMat.color.set(this.spec.color);
     const g = new Group();

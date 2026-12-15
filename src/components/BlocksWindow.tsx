@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Builder, isPiece, type Kind, type Tool } from "../lib/blocks";
+import { Builder, DEFAULT_SIZE, PLATE_SIZES, isPiece, type Kind, type Saved, type Tool } from "../lib/blocks";
 import { downloadCanvasPng } from "../lib/canvas";
 import ConfirmModal from "./ConfirmModal";
 import Swatches from "./Swatches";
 
 const SAVE_KEY = "blocks.build";
+const GRID_KEY = "blocks.grid";
 
 const COLORS = [
   "#c8443a", "#e2725b", "#f2c14e", "#5e9e6e", "#3f6fb5", "#8cc3e8",
@@ -46,13 +47,16 @@ const KindIcon = ({ kind }: { kind: Kind }) => {
   );
 };
 
-function loadSaved() {
+function loadSaved(): Saved {
   try {
-    const v = JSON.parse(localStorage.getItem(SAVE_KEY) || "[]");
-    return Array.isArray(v) ? v.filter(isPiece) : [];
+    const v = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    // 예전 형식(블록 배열만)도 읽어요.
+    if (Array.isArray(v)) return { n: DEFAULT_SIZE, pieces: v.filter((p) => isPiece(p)) };
+    if (v && Array.isArray(v.pieces)) return { n: Number(v.n) || DEFAULT_SIZE, pieces: v.pieces.filter((p: unknown) => isPiece(p)) };
   } catch {
-    return [];
+    /* 깨진 저장은 무시해요 */
   }
+  return { n: DEFAULT_SIZE, pieces: [] };
 }
 
 export default function BlocksWindow({ active }: { active: boolean }) {
@@ -70,6 +74,10 @@ export default function BlocksWindow({ active }: { active: boolean }) {
   const [count, setCount] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [plateN, setPlateN] = useState(DEFAULT_SIZE);
+  // 판을 줄여서 빠지는 블록이 있을 때 확인: 바꿀 크기와 빠지는 블록 수
+  const [confirmSize, setConfirmSize] = useState<{ to: number; lost: number } | null>(null);
+  const [grid, setGrid] = useState(() => localStorage.getItem(GRID_KEY) === "1");
   const [failed, setFailed] = useState(false);
   const [touch, setTouch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
 
@@ -89,7 +97,8 @@ export default function BlocksWindow({ active }: { active: boolean }) {
     b.onChange = (n, undo) => {
       setCount(n);
       setCanUndo(undo);
-      localStorage.setItem(SAVE_KEY, JSON.stringify(b.pieces()));
+      setPlateN(b.plateSize());
+      localStorage.setItem(SAVE_KEY, JSON.stringify(b.save()));
     };
     b.onPick = (spec, rot) => {
       setTool("place");
@@ -116,6 +125,18 @@ export default function BlocksWindow({ active }: { active: boolean }) {
     builder.current?.setSpec({ kind, w, d, color });
   }, [kind, size, color]);
   useEffect(() => builder.current?.setRotated(rotated), [rotated]);
+  useEffect(() => {
+    builder.current?.setGrid(grid);
+    localStorage.setItem(GRID_KEY, grid ? "1" : "0");
+  }, [grid]);
+
+  const choosePlate = (to: number) => {
+    const b = builder.current;
+    if (!b || to === b.plateSize()) return;
+    const lost = b.lostIfResized(to);
+    if (lost > 0) setConfirmSize({ to, lost });
+    else b.setPlateSize(to);
+  };
 
   // 키보드: R 돌리기, Ctrl/⌘+Z 되돌리기. 맨 앞 창일 때만.
   useEffect(() => {
@@ -181,6 +202,33 @@ export default function BlocksWindow({ active }: { active: boolean }) {
           if (tool === "remove" || tool === "pick") setTool("place");
         }}
       />
+      <div className="blocks__plate">
+        <span className="blocks__plate-lbl">판</span>
+        <div className="seg" role="radiogroup" aria-label="바닥판 크기">
+          {PLATE_SIZES.map((n) => (
+            <button
+              key={n}
+              role="radio"
+              aria-checked={plateN === n}
+              className={`seg__btn ${plateN === n ? "is-on" : ""}`}
+              onClick={() => choosePlate(n)}
+              title={`바닥판 ${n} × ${n}`}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <div className="seg">
+          <button
+            className={`seg__btn ${grid ? "is-on" : ""}`}
+            onClick={() => setGrid((g) => !g)}
+            aria-pressed={grid}
+            title="2×2 칸마다 반투명 격자선 보이기"
+          >
+            ▦ 격자
+          </button>
+        </div>
+      </div>
       <div className="paint__actions blocks__actions">
         <button className="btn btn--icon btn--undo" onClick={() => builder.current?.undo()} disabled={!canUndo} aria-label="되돌리기" title="되돌리기 (Ctrl/⌘+Z)">
           ↶
@@ -271,6 +319,23 @@ export default function BlocksWindow({ active }: { active: boolean }) {
         <span className="blocks__count"> · 블록 {count}개</span>
       </p>
 
+      {confirmSize && (
+        <ConfirmModal
+          title="판 줄이기"
+          confirmLabel="줄이기"
+          onConfirm={() => {
+            builder.current?.setPlateSize(confirmSize.to);
+            setConfirmSize(null);
+          }}
+          onCancel={() => setConfirmSize(null)}
+        >
+          <p>
+            판을 {confirmSize.to} × {confirmSize.to}
+            {confirmSize.to === 16 ? "으로" : "로"} 줄이면 바깥에 있는 블록 {confirmSize.lost}개가 빠져요.
+          </p>
+          <p className="modal__hint">줄인 뒤에도 ↶ 되돌리기로 되살릴 수 있어요.</p>
+        </ConfirmModal>
+      )}
       {confirmClear && (
         <ConfirmModal
           title="전부 지우기"
