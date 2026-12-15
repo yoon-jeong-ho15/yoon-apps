@@ -162,6 +162,12 @@ export default function BlocksWindow({ active }: { active: boolean }) {
 
   // 끌면 돌려보기(우클릭 끌기는 옮기기), 거의 안 움직이고 떼면 지금 도구를 써요.
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    // 휠 누르기: 손에 든 블록을 90도 돌려요 (자동 스크롤 아이콘이 안 뜨게 막아요).
+    if (e.pointerType === "mouse" && e.button === 1) {
+      e.preventDefault();
+      setRotated((r) => !r);
+      return;
+    }
     const isTouch = e.pointerType !== "mouse";
     if (isTouch !== touch) setTouch(isTouch);
     pointers.current.add(e.pointerId);
@@ -255,7 +261,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
             onClick={() => setRotated((r) => !r)}
             aria-pressed={rotated}
             aria-label="90도 돌리기"
-            title="90도 돌리기 (R)"
+            title="90도 돌리기 (R 또는 휠 누르기)"
           >
             ↻
           </button>
@@ -307,6 +313,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
           onPointerMove={(e) => e.pointerType === "mouse" && builder.current?.aim(ndc(e))}
           onPointerLeave={() => builder.current?.aim(null)}
           onContextMenu={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           aria-label="블록 조립 판. 누르면 블록을 놓고, 끌면 돌려봐요."
         />
         {failed && <p className="blocks__fail">이 브라우저에서는 3D를 그릴 수 없어요.</p>}
@@ -315,7 +322,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
       <p className="bricks__help blocks__help">
         {touch
           ? "탭: 지금 도구 · 끌기: 돌려보기 · 두 손가락: 확대"
-          : "클릭: 지금 도구 · 우클릭: 빼기 · 끌기: 돌려보기 · 우클릭 끌기: 옮기기 · 휠: 확대 · R: 돌리기"}
+          : "클릭: 지금 도구 · 우클릭: 빼기 · 휠 누르기·R: 블록 돌리기 · 끌기: 돌려보기 · 우클릭 끌기: 옮기기 · 휠: 확대"}
         <span className="blocks__count"> · 블록 {count}개</span>
       </p>
 

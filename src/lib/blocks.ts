@@ -12,6 +12,7 @@ import {
   LineSegments,
   Matrix4,
   Mesh,
+  MOUSE,
   MeshBasicMaterial,
   MeshPhongMaterial,
   PCFSoftShadowMap,
@@ -154,6 +155,8 @@ export class Builder {
     this.controls.minDistance = 6;
     this.controls.maxDistance = 3 * MAX_N;
     this.controls.maxPolarAngle = Math.PI * 0.47; // 바닥판 밑으로는 못 가요
+    // 왼쪽 끌기 = 돌려보기, 오른쪽 끌기 = 옮기기. 휠 누르기는 블록 돌리기에 써서 비워 둬요 (확대는 휠 굴리기).
+    this.controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: null, RIGHT: MOUSE.PAN };
     this.controls.addEventListener("change", () => {
       // 돌려보는 동안에는 미리보기 위치를 다시 맞춰요.
       if (this.lastAim) this.updateHover(this.lastAim.x, this.lastAim.y);
