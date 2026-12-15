@@ -616,6 +616,44 @@ body.is-dragging iframe { pointer-events: none; }
 @media (max-width: 600px) { .bricks__stage { padding: 6px; } }
 .bricks__help { flex: none; margin: 0; padding: 4px 10px; font-size: 11px; color: var(--muted); border-top: 1.5px solid var(--ink); text-align: center; }
 
+/* 블록 조립 (3D)
+   데스크톱: 위 줄 = 색 + 되돌리기·지우기·저장, 왼쪽 도구 막대 + 3D 판, 아래 도움말. 휴대폰: 색·저장 / 도구 한 줄(옆으로 밀기) / 판 */
+.blocks {
+  position: relative; height: 100%; display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "colors colors plate actions" "rail view view view" "help help help help";
+}
+.blocks__plate {
+  grid-area: plate; display: flex; align-items: center; gap: 6px;
+  padding: 8px 4px 8px 10px; border-bottom: 1.5px solid var(--ink); font-size: 12px;
+}
+.blocks__plate-lbl { color: var(--muted); }
+.blocks__plate .seg__btn { min-width: 30px; font-variant-numeric: tabular-nums; }
+.blocks__colors { flex-wrap: wrap; }
+.blocks__rail { grid-area: rail; }
+.blocks__sizes .seg__btn { font-size: 11px; font-variant-numeric: tabular-nums; }
+.blocks__view { grid-area: view; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--paper); }
+.blocks__view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.blocks__view.is-remove canvas, .blocks__view.is-paint canvas, .blocks__view.is-pick canvas { cursor: pointer; }
+.blocks__fail { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.blocks__help { grid-area: help; word-break: keep-all; }
+.blocks__count { font-variant-numeric: tabular-nums; }
+.blocks__view.is-select canvas { cursor: default; }
+.blocks__save { position: relative; }
+.blocks__menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 210px; padding: 4px;
+  display: flex; flex-direction: column; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; box-shadow: var(--shadow);
+}
+.blocks__menu button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border: 0; border-radius: 4px;
+  background: none; font-size: 12px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.blocks__menu button:hover:not(:disabled) { background: var(--mint); }
+.blocks__menu button:disabled { opacity: 0.4; cursor: default; }
+.blocks__menu small { margin-left: auto; color: var(--muted); font-size: 10px; }
+.blocks__menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+
 /* 확인 모달: 창 안을 덮고 가운데에 작은 창을 띄워요 */
 .modal {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px;

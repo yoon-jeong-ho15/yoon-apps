@@ -70,6 +70,7 @@ const workout = lazyApp(() => import("./components/WorkoutWindow"));
 const paint = lazyApp(() => import("./components/PaintWindow"));
 const pixel = lazyApp(() => import("./components/PixelWindow"));
 const bricks = lazyApp(() => import("./components/BrickWindow"));
+const blocks = lazyApp(() => import("./components/BlocksWindow"));
 
 // 유튜브 창과 운동기록 창이 같이 쓰는 값 (보고 있는 영상)
 type Shared = { video: Video | null; setVideo: (v: Video | null) => void };
@@ -166,6 +167,21 @@ const APPS = [
     },
     minW: 300,
     minH: 420,
+  },
+  {
+    id: "blocks",
+    title: "블록 조립",
+    icon: "🏗️",
+    load: blocks.load,
+    render: (_shared, active) => <blocks.C active={active} />,
+    // 3D 바닥판이 잘 보이게 가운데에 크게 띄워요. 좁은 창(태블릿)에선 화면 전체.
+    rect: (s) =>
+      s.narrow
+        ? { x: GAP, y: s.top, w: s.vw - GAP * 2, h: s.height }
+        : centered(s, Math.min(1100, Math.round(s.vw * 0.7)), Math.min(780, Math.round(s.height * 0.92))),
+    minW: 420,
+    minH: 400,
+    desktopOnly: true,
   },
 ] as const satisfies readonly AppDef[];
 
