@@ -25,6 +25,7 @@ import {
   WebGLRenderer,
   type Intersection,
   type Object3D,
+  Plane,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -127,6 +128,8 @@ export class Builder {
   private selMat = new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
   private drag: Drag | null = null;
   private below = false;
+  // 밑에서 볼 때 마지막으로 가리킨 블록 밑면의 높이(칸). 블록 옆 빈 공간을 가리켜도 이 높이에 매달아요.
+  private hangLevel: number | null = null;
 
   private queued = 0;
   private framed = false;
@@ -247,11 +250,11 @@ export class Builder {
   act(x: number, y: number, button = 0) {
     const tool: Tool = button === 2 ? "remove" : this.tool;
     this.unhover();
-    const hit = this.raycast(x, y);
     if (tool === "place") {
-      const c = hit && this.candidate(hit);
+      const c = this.placement(x, y);
       if (c) this.apply({ t: "swap", remove: [], add: [c] });
     } else {
+      const hit = this.raycast(x, y);
       const p = hit && this.byMesh.get(hit.object as Mesh);
       if (!p) return;
       const piece = plain(p);
@@ -548,6 +551,7 @@ export class Builder {
     const below = this.camera.position.y < 0;
     if (below === this.below) return;
     this.below = below;
+    this.hangLevel = null;
     this.baseMat.transparent = below;
     this.baseMat.opacity = below ? 0.22 : 1;
     this.baseMat.depthWrite = !below;
@@ -647,18 +651,40 @@ export class Builder {
     return this.rotated ? { w: d, d: w } : { w, d };
   }
 
-  // 가리킨 곳에 지금 블록을 놓으면 어디에 끼워지는지
-  private candidate(hit: Intersection): Piece | null {
+  // 화면 위치에 지금 블록을 놓으면 어디에 끼워지는지. 못 놓으면 null.
+  private placement(x: number, y: number): Piece | null {
+    const hit = this.raycast(x, y);
+    const underside = !!hit && (hit.face?.normal.y ?? 1) < -0.5;
+    if (this.below) {
+      // 밑에서 블록 밑면을 가리키면: 그 밑에 매달아요. 못 매달면 다른 데로 보내지 않고 null.
+      if (hit && underside) {
+        const top = Math.floor((hit.point.y + 0.02) / PLATE);
+        this.hangLevel = top;
+        return this.cells.hang(this.pieceAt(this.nudgedPoint(hit)), top);
+      }
+      // 밑면 말고 빈 공간(또는 더 먼 블록 옆면)을 가리키면: 마지막 밑면 높이의 평면에서 칸을 정해 매달아요.
+      // 그래서 위 블록에 한 줄만 걸치게도 매달 수 있어요.
+      if (this.hangLevel !== null) {
+        const top = this.hangLevel;
+        const pt = this.ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -top * PLATE), new Vector3());
+        if (pt && (!hit || pt.distanceTo(this.ray.ray.origin) < hit.distance)) return this.cells.hang(this.pieceAt(pt), top);
+      }
+    }
+    if (!hit) return null;
+    // 위에서 블록 밑면을 가리키면 그 밑에 먼저 매달아 봐요.
+    const hangFrom = underside ? Math.floor((hit.point.y + 0.02) / PLATE) : null;
+    return this.cells.fit(this.pieceAt(this.nudgedPoint(hit)), hangFrom);
+  }
+
+  // 지금 블록을 가리킨 점의 칸이 가운데쯤 오게 놓은 모양 (판 밖으로 나가면 안쪽으로 당겨요)
+  private pieceAt(pt: Vector3): Piece {
     const { w, d } = this.footprint();
     const { kind, color } = this.spec;
     const n = this.plateN;
-    const at = this.cellOf(this.nudgedPoint(hit));
+    const at = this.cellOf(pt);
     const x = Math.min(n - w, Math.max(0, at.x - Math.floor((w - 1) / 2)));
     const z = Math.min(n - d, Math.max(0, at.z - Math.floor((d - 1) / 2)));
-    // 블록 밑면을 가리키면 그 밑에 매달아요.
-    const underside = (hit.face?.normal.y ?? 1) < -0.5;
-    const hangFrom = underside ? Math.floor((hit.point.y + 0.02) / PLATE) : null;
-    return this.cells.fit({ kind, w, d, x, y: at.y, z, color }, hangFrom);
+    return { kind, w, d, x, y: at.y, z, color };
   }
 
   // ---- 안쪽: 선택 ----
@@ -729,18 +755,18 @@ export class Builder {
   private updateHover(x: number, y: number) {
     this.unhover();
     if (this.drag?.started) return;
-    const hit = this.raycast(x, y);
     if (this.ghost) this.ghost.visible = false;
     this.hoverBox.visible = false;
-    if (!hit) return;
     if (this.tool === "place") {
-      const c = this.candidate(hit);
+      const c = this.placement(x, y);
       if (c && this.ghost) {
         this.ghost.position.copy(this.worldOf(c));
         this.ghost.visible = true;
       }
       return;
     }
+    const hit = this.raycast(x, y);
+    if (!hit) return;
     const p = this.byMesh.get(hit.object as Mesh);
     if (!p) return;
     this.fitOutline(this.hoverBox, p, this.worldOf(p), 0.08);

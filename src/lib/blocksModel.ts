@@ -113,6 +113,12 @@ export class Cells {
     return y + h > MAX_LEVEL ? null : { ...b, y };
   }
 
+  // 블록 윗면이 top 높이에 오게 매달아요. 겹치거나, 위에 붙을 블록이 없으면 null.
+  hang<T extends Block>(b: T, top: number): T | null {
+    const hung = { ...b, y: top - HEIGHT[b.kind] };
+    return hung.y >= 0 && !this.collides(hung) && this.attached(hung) ? hung : null;
+  }
+
   // 여러 블록을 (dx, dz) 만큼 통째로 옮길 때 끼워질 높이 변화. 너무 높으면 null.
   // (옮기는 블록의 칸은 미리 vacate 해 두고 불러요)
   settle(sel: Block[], dx: number, dz: number, dy0: number): number | null {
