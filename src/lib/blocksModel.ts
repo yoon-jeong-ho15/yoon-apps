@@ -99,24 +99,13 @@ export class Cells {
     return false;
   }
 
-  // 블록을 b 자리에 놓으면 끼워지는 곳. hangFrom 을 주면 그 높이에 밑면이 있는 블록 밑에 먼저 매달아 봐요.
-  // 겹치면 위로 올리고, 아무 데도 안 붙어 있으면 밑으로 내려요. 너무 높으면 null.
-  fit<T extends Block>(b: T, hangFrom: number | null = null): T | null {
-    const h = HEIGHT[b.kind];
-    if (hangFrom !== null) {
-      const hung = { ...b, y: hangFrom - h };
-      if (hung.y >= 0 && !this.collides(hung)) return hung;
-    }
-    let y = Math.max(0, b.y);
-    while (this.collides({ ...b, y })) y++;
-    while (!this.attached({ ...b, y }) && !this.collides({ ...b, y: y - 1 })) y--;
-    return y + h > MAX_LEVEL ? null : { ...b, y };
-  }
-
-  // 블록 윗면이 top 높이에 오게 매달아요. 겹치거나, 위에 붙을 블록이 없으면 null.
-  hang<T extends Block>(b: T, top: number): T | null {
-    const hung = { ...b, y: top - HEIGHT[b.kind] };
-    return hung.y >= 0 && !this.collides(hung) && this.attached(hung) ? hung : null;
+  // 판 안에 있고, 너무 높지 않고, 다른 블록과 겹치지 않으면 놓을 수 있어요.
+  canPlace(b: Block, plateN: number) {
+    return (
+      b.x >= 0 && b.z >= 0 && b.y >= 0 &&
+      b.x + b.w <= plateN && b.z + b.d <= plateN && b.y + HEIGHT[b.kind] <= MAX_LEVEL &&
+      !this.collides(b)
+    );
   }
 
   // 여러 블록을 (dx, dz) 만큼 통째로 옮길 때 끼워질 높이 변화. 너무 높으면 null.
@@ -130,4 +119,37 @@ export class Cells {
     while (minY + dy > 0 && !held(dy) && !hits(dy - 1)) dy--;
     return sel.some((p) => p.y + dy + HEIGHT[p.kind] > MAX_LEVEL) ? null : dy;
   }
+}
+
+// ---- 연결점 ----
+// 블록은 연결점끼리 끼워져요: 바닥판·블록 윗면의 돌기(top), 블록 밑면의 돌기 구멍(bottom).
+// 타일은 윗면이 매끈해서 돌기가 없어요.
+
+export type Socket = { x: number; z: number; level: number; side: "top" | "bottom" };
+// 손에 든 블록에서 연결점에 맞출 돌기 (바닥 크기 기준 x·z 칸)
+export type Anchor = { i: number; j: number };
+
+// 지금 드러나 있는(다른 블록에 가려지지 않은) 연결점들
+export function sockets(pieces: Block[], cells: Cells, plateN: number): Socket[] {
+  const out: Socket[] = [];
+  for (let x = 0; x < plateN; x++)
+    for (let z = 0; z < plateN; z++) if (cells.idAt(x, 0, z) === undefined) out.push({ x, z, level: 0, side: "top" });
+  for (const p of pieces) {
+    const top = p.y + HEIGHT[p.kind];
+    for (let i = 0; i < p.w; i++)
+      for (let j = 0; j < p.d; j++) {
+        const x = p.x + i;
+        const z = p.z + j;
+        if (p.kind !== "tile" && top < MAX_LEVEL && cells.idAt(x, top, z) === undefined) out.push({ x, z, level: top, side: "top" });
+        if (p.y > 0 && cells.idAt(x, p.y - 1, z) === undefined) out.push({ x, z, level: p.y, side: "bottom" });
+      }
+  }
+  return out;
+}
+
+// 손에 든 블록의 기준 돌기를 연결점에 맞춘 자리. 타일은 돌기가 없어서 블록 밑에 매달 수 없어요.
+export function snapTo<T extends Block>(s: Socket, held: Omit<T, "x" | "y" | "z">, anchor: Anchor): T | null {
+  if (s.side === "bottom" && held.kind === "tile") return null;
+  const y = s.side === "top" ? s.level : s.level - HEIGHT[held.kind];
+  return { ...held, x: s.x - anchor.i, y, z: s.z - anchor.j } as T;
 }

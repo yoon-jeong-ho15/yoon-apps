@@ -25,7 +25,7 @@ import {
   WebGLRenderer,
   type Intersection,
   type Object3D,
-  Plane,
+  RingGeometry,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -40,9 +40,13 @@ import {
   plain,
   samePiece,
   shifted,
+  snapTo,
+  sockets,
+  type Anchor,
   type Kind,
   type Piece,
   type Saved,
+  type Socket,
   type Spec,
   type Tool,
 } from "./blocksModel";
@@ -56,6 +60,7 @@ const STUD_R = 0.3;
 const STUD_H = 0.18;
 const GAP = 0.04; // 블록 사이 틈
 const MAX_UNDO = 100;
+const SNAP_PX = 44; // 커서에서 이만큼(px) 안에 있는 연결점에만 붙어요.
 
 const PAPER = 0xfffdf8;
 const INK = 0x1d1d1f;
@@ -115,7 +120,11 @@ export class Builder {
   private tool: Tool = "place";
   private spec: Spec = { kind: "brick", w: 2, d: 4, color: "#c8443a" };
   private rotated = false;
+  // 손에 든 블록에서 커서가 가리키는 연결점에 맞출 돌기 (돌리기 전 크기 기준)
+  private anchor: Anchor = { i: 0, j: 1 };
   private ghost: Group | null = null;
+  // 미리보기에서 연결점에 붙는 돌기를 표시하는 고리
+  private anchorMark: Mesh;
   private ghostMat = new MeshPhongMaterial({ transparent: true, opacity: 0.55, depthWrite: false });
   private hoverBox: LineSegments;
   // 빼기: 가리킨 블록을 흐리게, 칠하기: 가리킨 블록을 새 색으로 미리 보여 줘요.
@@ -128,8 +137,8 @@ export class Builder {
   private selMat = new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
   private drag: Drag | null = null;
   private below = false;
-  // 밑에서 볼 때 마지막으로 가리킨 블록 밑면의 높이(칸). 블록 옆 빈 공간을 가리켜도 이 높이에 매달아요.
-  private hangLevel: number | null = null;
+  // 드러난 연결점 목록 (블록이 바뀌면 다시 만들어요)
+  private socketCache: Socket[] | null = null;
 
   private queued = 0;
   private framed = false;
@@ -162,6 +171,11 @@ export class Builder {
     );
     this.hoverBox.renderOrder = 10;
     this.hoverBox.visible = false;
+    this.anchorMark = new Mesh(
+      new RingGeometry(0.2, 0.34, 24).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true }),
+    );
+    this.anchorMark.renderOrder = 12;
     this.scene.add(this.hoverBox, this.selBoxes);
 
     this.camera.position.set(26, 30, 36);
@@ -207,6 +221,8 @@ export class Builder {
   }
 
   setSpec(spec: Spec) {
+    // 크기가 바뀌면 기준 돌기는 가운데쯤으로 돌아가요.
+    if (spec.w !== this.spec.w || spec.d !== this.spec.d) this.anchor = { i: Math.floor((spec.w - 1) / 2), j: Math.floor((spec.d - 1) / 2) };
     this.spec = spec;
     this.rebuildGhost();
     this.refreshHover();
@@ -215,6 +231,14 @@ export class Builder {
   setRotated(r: boolean) {
     this.rotated = r;
     this.rebuildGhost();
+    this.refreshHover();
+  }
+
+  // 기준 돌기를 다음 돌기로 바꿔요 (한 줄씩 차례로).
+  nextAnchor() {
+    const { w, d } = this.spec;
+    const k = (this.anchor.i * d + this.anchor.j + 1) % (w * d);
+    this.anchor = { i: Math.floor(k / d), j: k % d };
     this.refreshHover();
   }
 
@@ -252,7 +276,7 @@ export class Builder {
     this.unhover();
     if (tool === "place") {
       const c = this.placement(x, y);
-      if (c) this.apply({ t: "swap", remove: [], add: [c] });
+      if (c) this.apply({ t: "swap", remove: [], add: [c.piece] });
     } else {
       const hit = this.raycast(x, y);
       const p = hit && this.byMesh.get(hit.object as Mesh);
@@ -333,6 +357,8 @@ export class Builder {
     for (const m of [...this.mats.values(), ...this.tints.values()]) m.dispose();
     for (const m of [this.ghostMat, this.fadeMat, this.selMat, this.edgeMat, this.baseMat, this.gridMat]) m.dispose();
     this.plate.children.forEach(disposeGeometry);
+    this.anchorMark.geometry.dispose();
+    (this.anchorMark.material as MeshBasicMaterial).dispose();
     this.hoverBox.geometry.dispose();
     (this.hoverBox.material as LineBasicMaterial).dispose();
     this.renderer.dispose();
@@ -551,7 +577,6 @@ export class Builder {
     const below = this.camera.position.y < 0;
     if (below === this.below) return;
     this.below = below;
-    this.hangLevel = null;
     this.baseMat.transparent = below;
     this.baseMat.opacity = below ? 0.22 : 1;
     this.baseMat.depthWrite = !below;
@@ -586,6 +611,7 @@ export class Builder {
   }
 
   private changed() {
+    this.socketCache = null;
     const alive = [...this.selected].filter((id) => this.placed.has(id));
     if (alive.length !== this.selected.size) this.setSelection(alive);
     else this.drawSelection();
@@ -652,39 +678,44 @@ export class Builder {
   }
 
   // 화면 위치에 지금 블록을 놓으면 어디에 끼워지는지. 못 놓으면 null.
-  private placement(x: number, y: number): Piece | null {
+  // 커서에 가까운 연결점(돌기·돌기 구멍)에 손에 든 블록의 기준 돌기를 맞춰요.
+  // 카메라 쪽을 보고 있고 다른 블록에 가려지지 않은 연결점 중 화면에서 가장 가까운 것부터, 놓을 수 있는 자리를 골라요.
+  private placement(x: number, y: number): { piece: Piece; socket: Socket } | null {
     const hit = this.raycast(x, y);
-    const underside = !!hit && (hit.face?.normal.y ?? 1) < -0.5;
-    if (this.below) {
-      // 밑에서 블록 밑면을 가리키면: 그 밑에 매달아요. 못 매달면 다른 데로 보내지 않고 null.
-      if (hit && underside) {
-        const top = Math.floor((hit.point.y + 0.02) / PLATE);
-        this.hangLevel = top;
-        return this.cells.hang(this.pieceAt(this.nudgedPoint(hit)), top);
-      }
-      // 밑면 말고 빈 공간(또는 더 먼 블록 옆면)을 가리키면: 마지막 밑면 높이의 평면에서 칸을 정해 매달아요.
-      // 그래서 위 블록에 한 줄만 걸치게도 매달 수 있어요.
-      if (this.hangLevel !== null) {
-        const top = this.hangLevel;
-        const pt = this.ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -top * PLATE), new Vector3());
-        if (pt && (!hit || pt.distanceTo(this.ray.ray.origin) < hit.distance)) return this.cells.hang(this.pieceAt(pt), top);
-      }
+    // 가리킨 면보다 뒤에 있는 연결점은 가려져 있어요 (면 위의 돌기는 조금 뒤여도 괜찮게 여유를 둬요).
+    const maxDist = hit ? hit.distance + 1.2 : Infinity;
+    const eye = this.camera.position;
+    const { clientWidth: cw, clientHeight: ch } = this.renderer.domElement;
+    const near: { s: Socket; px: number }[] = [];
+    const v = new Vector3();
+    for (const s of this.socketList()) {
+      v.copy(this.socketPoint(s));
+      // 윗면 돌기는 위에서, 밑면 구멍은 밑에서 볼 때만 써요.
+      if (s.side === "top" ? eye.y <= v.y : eye.y >= v.y) continue;
+      if (v.distanceTo(eye) > maxDist) continue;
+      v.project(this.camera);
+      if (v.z > 1) continue;
+      const px = Math.hypot(((v.x - x) * cw) / 2, ((v.y - y) * ch) / 2);
+      if (px <= SNAP_PX) near.push({ s, px });
     }
-    if (!hit) return null;
-    // 위에서 블록 밑면을 가리키면 그 밑에 먼저 매달아 봐요.
-    const hangFrom = underside ? Math.floor((hit.point.y + 0.02) / PLATE) : null;
-    return this.cells.fit(this.pieceAt(this.nudgedPoint(hit)), hangFrom);
+    near.sort((a, b) => a.px - b.px);
+    const { w, d } = this.footprint();
+    const held = { kind: this.spec.kind, w, d, color: this.spec.color };
+    const anchor = this.rotated ? { i: this.anchor.j, j: this.anchor.i } : this.anchor;
+    for (const { s } of near) {
+      const piece = snapTo<Piece>(s, held, anchor);
+      if (piece && this.cells.canPlace(piece, this.plateN)) return { piece, socket: s };
+    }
+    return null;
   }
 
-  // 지금 블록을 가리킨 점의 칸이 가운데쯤 오게 놓은 모양 (판 밖으로 나가면 안쪽으로 당겨요)
-  private pieceAt(pt: Vector3): Piece {
-    const { w, d } = this.footprint();
-    const { kind, color } = this.spec;
-    const n = this.plateN;
-    const at = this.cellOf(pt);
-    const x = Math.min(n - w, Math.max(0, at.x - Math.floor((w - 1) / 2)));
-    const z = Math.min(n - d, Math.max(0, at.z - Math.floor((d - 1) / 2)));
-    return { kind, w, d, x, y: at.y, z, color };
+  private socketList() {
+    return (this.socketCache ??= sockets([...this.placed.values()], this.cells, this.plateN));
+  }
+
+  // 연결점의 장면 좌표 (돌기·구멍의 가운데)
+  private socketPoint(s: Socket) {
+    return this.worldOf({ x: s.x, y: s.level, z: s.z }).add(new Vector3(0.5, 0, 0.5));
   }
 
   // ---- 안쪽: 선택 ----
@@ -730,6 +761,7 @@ export class Builder {
     this.ghostMat.color.set(this.spec.color);
     const g = new Group();
     g.add(new Mesh(geo, this.ghostMat), new LineSegments(edges, this.edgeMat));
+    g.add(this.anchorMark);
     g.visible = false;
     this.ghost = g;
     this.scene.add(g);
@@ -760,7 +792,9 @@ export class Builder {
     if (this.tool === "place") {
       const c = this.placement(x, y);
       if (c && this.ghost) {
-        this.ghost.position.copy(this.worldOf(c));
+        this.ghost.position.copy(this.worldOf(c.piece));
+        // 연결점에 붙는 돌기 자리에 고리 표시
+        this.anchorMark.position.copy(this.socketPoint(c.socket)).sub(this.ghost.position);
         this.ghost.visible = true;
       }
       return;
