@@ -135,7 +135,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
     else b.setPlateSize(to);
   };
 
-  // 키보드: R 돌리기, Ctrl/⌘+Z 되돌리기. 고른 블록이 있으면 Delete 빼기, Esc 해제, 방향키 한 칸 옮기기.
+  // 키보드: R 돌리기, T 기준 돌기 바꾸기, Ctrl/⌘+Z 되돌리기. 고른 블록이 있으면 Delete 빼기, Esc 해제, 방향키 한 칸 옮기기.
   // 맨 앞 창일 때만 받아요.
   useEffect(() => {
     if (!active) return;
@@ -148,6 +148,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
       const arrows: Record<string, "up" | "down" | "left" | "right"> = { arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right" };
       if ((e.metaKey || e.ctrlKey) && k === "z") b?.undo();
       else if (k === "r" && !e.metaKey && !e.ctrlKey) setRotated((r) => !r);
+      else if (k === "t" && !e.metaKey && !e.ctrlKey) b?.nextAnchor();
       else if (selCount && (k === "delete" || k === "backspace")) b?.deleteSelection();
       else if (selCount && k === "escape") b?.clearSelection();
       else if (selCount && arrows[k]) b?.nudge(arrows[k]);
@@ -311,6 +312,9 @@ export default function BlocksWindow({ active }: { active: boolean }) {
           >
             ↻
           </button>
+          <button className="seg__btn" onClick={() => builder.current?.nextAnchor()} aria-label="기준 돌기 바꾸기" title="기준 돌기 바꾸기 (T) · 손에 든 블록의 어느 돌기를 커서에 맞출지">
+            ◎
+          </button>
         </div>
         <div className="seg" role="radiogroup" aria-label="블록 종류">
           {KINDS.map((k) => (
@@ -372,7 +376,7 @@ export default function BlocksWindow({ active }: { active: boolean }) {
         {note ??
           (tool === "select"
             ? "클릭: 고르기 · Shift+클릭: 여러 개 · 끌기: 옮기기 · 방향키: 한 칸 · Delete: 빼기 · Esc: 해제 · 휠 끌기: 돌려보기"
-            : "클릭: 지금 도구 · 우클릭: 빼기 · 휠 끌기: 돌려보기 · 휠 누르기·R: 블록 돌리기 · 우클릭 끌기: 화면 옮기기 · 휠: 확대")}
+            : "클릭: 지금 도구 · 우클릭: 빼기 · 휠 끌기: 돌려보기 · 휠 누르기·R: 블록 돌리기 · T: 기준 돌기 · 우클릭 끌기: 화면 옮기기 · 휠: 확대")}
         {!note && (
           <span className="blocks__count">
             {" "}· 블록 {count}개{selCount ? ` · 고른 블록 ${selCount}개` : ""}
