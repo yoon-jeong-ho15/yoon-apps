@@ -653,25 +653,6 @@ body.is-dragging iframe { pointer-events: none; }
 .blocks__menu button:disabled { opacity: 0.4; cursor: default; }
 .blocks__menu small { margin-left: auto; color: var(--muted); font-size: 10px; }
 .blocks__menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
-@media (max-width: 600px) {
-  .blocks {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "colors actions" "rail rail" "plate plate" "view view" "help help";
-  }
-  .blocks__plate { padding: 0 6px 6px; border-bottom: 1.5px solid var(--ink); }
-  .blocks__plate .seg__btn { height: 30px; padding: 0 10px; }
-  .blocks .paint__colors { gap: 4px; padding: 6px; }
-  .blocks .paint__colors .swatch { width: 22px; height: 22px; }
-  .blocks .paint__actions { gap: 4px; padding: 6px; align-items: flex-start; }
-  .blocks .btn--icon { padding: 3px 7px; font-size: 13px; }
-  /* 휴대폰: 도구·돌리기·종류 한 줄, 크기 9개 한 줄 */
-  .blocks__rail { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; }
-  .blocks__rail .seg { flex: 1 1 auto; }
-  .blocks__rail .seg__btn { flex: 1; min-width: 32px; height: 34px; padding: 0; display: grid; place-items: center; font-size: 15px; }
-  .blocks__rail .blocks__sizes { flex-basis: 100%; }
-  .blocks__sizes .seg__btn { min-width: 0; font-size: 11px; }
-}
 
 /* 확인 모달: 창 안을 덮고 가운데에 작은 창을 띄워요 */
 .modal {

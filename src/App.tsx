@@ -174,13 +174,14 @@ const APPS = [
     icon: "🏗️",
     load: blocks.load,
     render: (_shared, active) => <blocks.C active={active} />,
-    // 3D 바닥판이 잘 보이게 가운데에 크게 띄워요. 휴대폰에선 화면 전체.
+    // 3D 바닥판이 잘 보이게 가운데에 크게 띄워요. 좁은 창(태블릿)에선 화면 전체.
     rect: (s) =>
       s.narrow
         ? { x: GAP, y: s.top, w: s.vw - GAP * 2, h: s.height }
         : centered(s, Math.min(1100, Math.round(s.vw * 0.7)), Math.min(780, Math.round(s.height * 0.92))),
     minW: 420,
     minH: 400,
+    desktopOnly: true,
   },
 ] as const satisfies readonly AppDef[];
 
