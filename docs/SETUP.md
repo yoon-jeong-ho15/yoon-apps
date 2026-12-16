@@ -1,18 +1,17 @@
 # 배포 전 설정 체크리스트
 
-앱 코드는 Firebase 프로젝트 `yoon-apps`의 Auth와 Firestore만 써요. 호스팅은 Vercel이에요.
+앱 코드는 이 앱 전용 Firebase 프로젝트 `yoon-apps-web`의 Auth와 Firestore만 써요. 호스팅은 Vercel이에요.
 아래는 콘솔에서 직접 해주셔야 하는 일이에요.
 
-## 1. Firebase 콘솔 (https://console.firebase.google.com/project/yoon-apps)
+## 1. Firebase 콘솔 (https://console.firebase.google.com/project/yoon-apps-web)
 
 1. **Authentication > 로그인 방법**에서 **Google**이 사용 설정되어 있는지 확인해요.
 2. **Authentication > 설정 > 승인된 도메인**에 `app.yoonjeongho.com`을 추가해요.
    (`localhost`는 기본으로 들어 있어요. Vercel 미리보기 주소에서도 테스트하려면 그 주소도 추가해요.)
-3. **Firestore Database**가 없다면 만들어요 (위치는 asia-northeast3 서울 추천).
-4. **Firestore > 규칙**에서 기존 규칙은 그대로 두고, 저장소의 `firestore.rules.snippet` 안의
-   `match /users/{uid}/workouts/{workoutId}` 블록만 `match /databases/{database}/documents { ... }` 안에 붙여넣고 게시해요.
+3. Firestore 데이터베이스(asia-northeast3 서울)는 만들어져 있어요.
+4. 규칙은 저장소의 `firestore.rules`가 원본이에요. 바꾼 뒤 `npx firebase-tools deploy --only firestore`로 배포해요.
 
-## 2. Google Cloud 콘솔 (프로젝트: yoon-apps)
+## 2. Google Cloud 콘솔 (프로젝트: yoon-apps-web)
 
 1. **API 및 서비스 > 라이브러리**에서 **YouTube Data API v3**를 사용 설정해요.
 2. **API 및 서비스 > 사용자 인증 정보 > API 키 만들기**로 검색용 키를 만들고,
