@@ -33,4 +33,4 @@ npx vercel dev     # 검색 서버 함수까지
 ```
 
 배포 전 Firebase, Google Cloud, Vercel 설정은 [docs/SETUP.md](docs/SETUP.md)를 보세요.
-Firestore 보안 규칙은 기존 규칙에 합칠 블록만 [firestore.rules.snippet](firestore.rules.snippet)에 있어요.
+Firestore 보안 규칙은 [firestore.rules](firestore.rules)에 있고, 이 앱 전용 Firebase 프로젝트 `yoon-apps-web`에 배포돼요.
